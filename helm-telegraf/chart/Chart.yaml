@@ -10,8 +10,8 @@ description: >-
   InfluxDB 2. Every value is read string-safely, because the agent sets
   Margo parameters as strings.
 type: application
-version: 0.2.0
-appVersion: "1.40.3"
+version: 0.2.1
+appVersion: "1.40.4"
 kubeVersion: ">=1.21.0-0"
 home: https://github.com/logiccloudag/fleet-manager-apps
 sources:

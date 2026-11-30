@@ -70,7 +70,7 @@ reference it as `<name>:<tag>@<digest>`. `scripts/images.tsv` pins it.
 | `mosquitto` | `mosquitto-restricted` 0.2.1 | none: the chart is in `helm-mosquitto/chart` | this repository | Eclipse Mosquitto 2.1.4, copy of `docker.io/library/eclipse-mosquitto:2.1.4-alpine` (EPL-2.0/EDL-1.0) | local |
 | `node-red` | `node-red` 0.40.2 | `oci://ghcr.io/schwarzit/charts/node-red` 0.40.2 | Apache-2.0 | Node-RED 4.1.2, copy of `docker.io/nodered/node-red:4.1.2` (Apache-2.0) | mirror |
 | `traefik` | `traefik-restricted` 0.3.0 | none: the chart is in `helm-traefik/chart` | this repository | Traefik v3.8.0, copy of `docker.io/library/traefik:v3.8.0` (MIT) | local |
-| `telegraf` | `telegraf-restricted` 0.2.0 | none: the chart is in `helm-telegraf/chart` | this repository | Telegraf 1.40.3, copy of `docker.io/library/telegraf:1.40.3-alpine` (MIT) | local |
+| `telegraf` | `telegraf-restricted` 0.2.1 | none: the chart is in `helm-telegraf/chart` | this repository | Telegraf 1.40.4, copy of `docker.io/library/telegraf:1.40.4-alpine` (MIT) | local |
 
 The `rc2` branch publishes to the same chart registry. A chart version
 belongs to one branch, so `main` never uses a chart version from `rc2`'s

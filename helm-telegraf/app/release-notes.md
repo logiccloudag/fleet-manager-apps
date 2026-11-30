@@ -1,5 +1,12 @@
 # Release Notes
 
+## 1.1.1
+
+- Image: `ghcr.io/logiccloudag/margo-images/telegraf:1.40.4-alpine`, a copy of `docker.io/library/telegraf:1.40.4-alpine` (1.40.3-alpine before).
+- Chart: telegraf-restricted 0.2.0 → 0.2.1.
+- Compose package 1.1.1 with the new image.
+- Automatic update by the weekly upstream check (FM-1631).
+
 ## 1.1.0
 
 - More host metrics, as in the usual Raspberry Pi monitoring setup with InfluxDB and Grafana. `systemMetrics` now also collects swap, kernel, process, disk and disk I/O metrics. The new `networkMetrics` (on by default) collects network interface and connection metrics. The new `temperatureMetrics` (off by default) reads the temperature sensors, for example the SoC.
