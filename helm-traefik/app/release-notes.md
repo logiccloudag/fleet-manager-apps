@@ -1,5 +1,11 @@
 # Release Notes
 
+## 1.3.0
+
+- Image: `ghcr.io/logiccloudag/margo-images/traefik:v3.8.0`, a copy of `docker.io/library/traefik:v3.8.0` (v3.7.19 before).
+- Chart: traefik-restricted 0.2.4 → 0.3.0.
+- Automatic update by the weekly upstream check (FM-1631).
+
 ## 1.2.4
 
 - Chart: traefik-restricted 0.2.4. Fix: with a NodePort or ClusterIP Service, Traefik logged `ERR Error while updating ingress status error="node port service type is not supported when cluster scope resources lookup is disabled"` on every sync. The chart set `ingressEndpoint.publishedService` for every Service type, but Traefik cannot read node addresses without cluster-scope lookups. The chart now sets it only for `serviceType` `LoadBalancer`; with other types Traefik leaves the Ingress status (ADDRESS) unchanged. Routing was never affected.
