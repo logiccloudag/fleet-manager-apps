@@ -4,7 +4,7 @@ metadata:
   name: "Live Fixture A"
   version: "2.0.0"
   description: >-
-    WFM live-suite fixture (FM-1839). Not catalog content.
+    WFM live-suite fixture (FM-1839, Margo PR4 since FM-2002). Not catalog content.
   catalog:
     organization:
       - name: logiccloud
@@ -14,7 +14,7 @@ metadata:
       tags:
         - fixture
 deploymentProfiles:
-  - type: compose
+  - key: margo.org/deployment/compose
     id: compose-solo
     components:
       - name: node-red-compose
@@ -23,15 +23,24 @@ deploymentProfiles:
           revision: "1.0.0"
           wait: true
           timeout: "10m0s"
-    deviceConstraints:
-      capacityRequirements:
-        cpu:
-          cores: 0.5
-          architectures:
-            - amd64
-            - arm64
-        memory: 512Mi
-        storage: 5Gi
+    placementConstraints:
+      - matchExpressions:
+          - key: margo.org/resource/cpu
+            property: /cpus
+            operator: ContainsAny
+            itemSelector:
+              matchExpressions:
+                - property: /architecture
+                  operator: In
+                  values: [amd64, arm64]
+          - key: margo.org/resource/memory
+            property: /available
+            operator: GtEq
+            values: [0.5]
+          - key: margo.org/resource/storage
+            property: /available
+            operator: GtEq
+            values: [5]
 parameters:
   servicePort:
     value: "1880"
