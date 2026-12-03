@@ -68,6 +68,21 @@ influxdb:
   existingSecret: ""
   tokenKey: token
 
+# outputs.opentelemetry: OTLP over gRPC to the kubernetes-agent's
+# OpenTelemetry collector, which can forward custom metrics to the fleet
+# manager (Orchestrate). Off by default.
+opentelemetry:
+  # "true": on.
+  enabled: false
+  # host:port of the collector's gRPC endpoint. Empty: read at start from
+  # GRPC_OTEL_EXPORTER_OTLP_ENDPOINT, which the kubernetes-agent injects
+  # into every workload it installs (the scheme is removed).
+  endpoint: ""
+  # Comma separated measurement names to send (Telegraf namepass, globs
+  # allowed). Empty: every measurement. The default sends only the MQTT
+  # input, not Telegraf's own system and network metrics.
+  measurements: "mqtt_consumer"
+
 resources:
   requests:
     cpu: 50m

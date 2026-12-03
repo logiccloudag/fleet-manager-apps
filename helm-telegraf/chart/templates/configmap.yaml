@@ -68,6 +68,19 @@ data:
       token = "${INFLUX_TOKEN}"
       {{- end }}
     {{- end }}
+    {{- if include "telegraf.isTrue" .Values.opentelemetry.enabled }}
+
+    [[outputs.opentelemetry]]
+      # Set at start by the container command from the injected
+      # environment (or opentelemetry.endpoint).
+      service_address = "${OTLP_SERVICE_ADDRESS}"
+      # Empty (no CA injected): plain gRPC, for a collector without TLS.
+      tls_ca = "${OTLP_TLS_CA}"
+      {{- $measurements := include "telegraf.tomlList" .Values.opentelemetry.measurements }}
+      {{- if ne $measurements "[]" }}
+      namepass = {{ $measurements }}
+      {{- end }}
+    {{- end }}
     {{- with .Values.extraConfig }}
 
     {{- . | nindent 4 }}

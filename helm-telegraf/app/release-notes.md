@@ -1,5 +1,13 @@
 # Release Notes
 
+## 1.2.0
+
+- New OpenTelemetry output (Kubernetes profile), off by default. With `otlpOutput` `true`, Telegraf sends its metrics over OTLP/gRPC to the kubernetes-agent's OpenTelemetry collector. The agent can forward them to the fleet manager as custom application metrics, labelled with this deployment.
+  - The endpoint and the TLS CA come from the variables the kubernetes-agent injects (`GRPC_OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_CERTIFICATE`). `otlpEndpoint` (`host:port`) overrides the endpoint.
+  - `otlpMeasurements` (default `mqtt_consumer`) limits the output to the MQTT input, so the host metrics stay local. Empty sends every measurement.
+  - Telegraf refuses to start when the output is on and no endpoint is known.
+- Chart telegraf-restricted 0.3.0. The compose package is unchanged (1.1.1).
+
 ## 1.1.1
 
 - Image: `ghcr.io/logiccloudag/margo-images/telegraf:1.40.4-alpine`, a copy of `docker.io/library/telegraf:1.40.4-alpine` (1.40.3-alpine before).

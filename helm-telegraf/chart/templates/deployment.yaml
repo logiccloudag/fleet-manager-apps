@@ -30,11 +30,56 @@ spec:
         - name: telegraf
           image: {{ include "telegraf.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy | default "IfNotPresent" }}
+          {{- if include "telegraf.isTrue" .Values.opentelemetry.enabled }}
+          # The OpenTelemetry output needs host:port, but the kubernetes-agent
+          # injects a URL (https://host:4317): remove the scheme, take the CA
+          # the agent mounts, then run Telegraf itself.
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              endpoint="${OTLP_ENDPOINT:-${GRPC_OTEL_EXPORTER_OTLP_ENDPOINT:-}}"
+              if [ -z "$endpoint" ]; then
+                echo "ERROR: the OpenTelemetry output is on, but neither opentelemetry.endpoint nor GRPC_OTEL_EXPORTER_OTLP_ENDPOINT (injected by the kubernetes-agent) is set" >&2
+                exit 1
+              fi
+              OTLP_SERVICE_ADDRESS="${endpoint#*://}"
+              OTLP_SERVICE_ADDRESS="${OTLP_SERVICE_ADDRESS%%/*}"
+              case "$OTLP_SERVICE_ADDRESS" in
+                *:*) ;;
+                *)
+                  echo "ERROR: the OpenTelemetry endpoint '$endpoint' has no port" >&2
+                  exit 1
+                  ;;
+              esac
+              OTLP_TLS_CA=""
+              ca="${OTEL_EXPORTER_OTLP_CERTIFICATE:-}"
+              if [ -n "$ca" ]; then
+                if [ ! -r "$ca" ]; then
+                  echo "ERROR: the OpenTelemetry CA file '$ca' is not readable" >&2
+                  exit 1
+                fi
+                OTLP_TLS_CA="$ca"
+              fi
+              export OTLP_SERVICE_ADDRESS OTLP_TLS_CA
+              echo "OpenTelemetry output to $OTLP_SERVICE_ADDRESS (TLS CA: ${OTLP_TLS_CA:-none})"
+              exec /usr/bin/telegraf --config /etc/telegraf/telegraf.conf
+          {{- else }}
           # Telegraf itself, without the image's entrypoint (it only drops
           # root, which this pod never has).
           command: ["/usr/bin/telegraf", "--config", "/etc/telegraf/telegraf.conf"]
-          {{- if or .Values.mqtt.existingSecret .Values.influxdb.existingSecret }}
+          {{- end }}
+          {{- $otlpEndpoint := "" }}
+          {{- if include "telegraf.isTrue" .Values.opentelemetry.enabled }}
+          {{- $otlpEndpoint = trim (toString .Values.opentelemetry.endpoint) }}
+          {{- end }}
+          {{- if or .Values.mqtt.existingSecret .Values.influxdb.existingSecret $otlpEndpoint }}
           env:
+            {{- with $otlpEndpoint }}
+            - name: OTLP_ENDPOINT
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.mqtt.existingSecret }}
             - name: MQTT_USERNAME
               valueFrom:

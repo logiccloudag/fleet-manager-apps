@@ -2,7 +2,7 @@ apiVersion: v1
 id: telegraf
 metadata:
   name: Telegraf
-  version: "1.1.1"
+  version: "1.2.0"
   description: >-
     Telegraf 1.40 plugin-driven agent for collecting and forwarding metrics,
     from the official telegraf image, installed from telegraf-restricted, a
@@ -10,7 +10,7 @@ metadata:
     namespace-scoped resources only. Collects the host's CPU, memory, disk,
     network, kernel and optionally temperature metrics, optionally consumes
     MQTT topics, serves everything for Prometheus and optionally writes it
-    to InfluxDB 2. A compose profile runs the same image with Docker
+    to InfluxDB 2 or sends it over OpenTelemetry to the kubernetes-agent. A compose profile runs the same image with Docker
     Compose; there, read-only access to the host's network and root file
     system can be switched on.
   catalog:
@@ -35,7 +35,7 @@ deploymentProfiles:
         properties:
           # The chart in helm-telegraf/chart.
           repository: oci://ghcr.io/logiccloudag/margo-charts/telegraf-restricted
-          revision: "0.2.1"
+          revision: "0.3.0"
           wait: true
           timeout: "10m0s"
     deviceConstraints:
@@ -247,6 +247,27 @@ parameters:
     targets:
       - pointer: INFLUX_TOKEN
         components: [telegraf-compose]
+  # Kubernetes profile only: OTLP over gRPC to the kubernetes-agent's
+  # OpenTelemetry collector, which can forward custom metrics to the fleet
+  # manager. The agent injects the endpoint and the CA; "true": on.
+  otlpOutput:
+    value: "false"
+    targets:
+      - pointer: opentelemetry.enabled
+        components: [telegraf]
+  # host:port of the collector's gRPC endpoint. Empty: the endpoint the
+  # kubernetes-agent injects.
+  otlpEndpoint:
+    value: ""
+    targets:
+      - pointer: opentelemetry.endpoint
+        components: [telegraf]
+  # Comma separated measurements to send (globs allowed). Empty: all.
+  otlpMeasurements:
+    value: "mqtt_consumer"
+    targets:
+      - pointer: opentelemetry.measurements
+        components: [telegraf]
   cpuRequest:
     value: "50m"
     targets:
@@ -336,6 +357,17 @@ configuration:
           schema: optionalText
         - parameter: influxdbToken
           name: API token (compose)
+          schema: optionalText
+    - name: OpenTelemetry output (Kubernetes)
+      settings:
+        - parameter: otlpOutput
+          name: Send to the kubernetes-agent's OpenTelemetry collector
+          schema: switch
+        - parameter: otlpEndpoint
+          name: Collector gRPC endpoint host:port (empty for the injected one)
+          schema: optionalText
+        - parameter: otlpMeasurements
+          name: Measurements to send (comma separated, empty for all)
           schema: optionalText
     - name: Resources
       settings:
