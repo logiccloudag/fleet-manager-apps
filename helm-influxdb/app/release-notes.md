@@ -1,5 +1,9 @@
 # Release Notes
 
+## 1.4.1
+
+- Chart: influxdb2-restricted 0.5.0 → 0.6.0, with the same content as 0.5.0 on `main`. 0.5.0 was also published by the `rc2` branch with other content, so `main` could not publish it, and devices installed `rc2`'s chart. `main` now uses its own version range (see README.md, "rc2").
+
 ## 1.4.0
 
 - Image: `ghcr.io/logiccloudag/margo-images/influxdb:2.10.1-alpine`, a copy of `docker.io/library/influxdb:2.10.1-alpine` (2.9.1-alpine before).

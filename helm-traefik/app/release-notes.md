@@ -1,5 +1,9 @@
 # Release Notes
 
+## 1.3.1
+
+- Chart: traefik-restricted 0.3.0 → 0.4.0, with the same content as 0.3.0 on `main`. 0.3.0 was also published by the `rc2` branch with other content, so `main` could not publish it, and devices installed `rc2`'s chart. `main` now uses its own version range (see README.md, "rc2").
+
 ## 1.3.0
 
 - Image: `ghcr.io/logiccloudag/margo-images/traefik:v3.8.0`, a copy of `docker.io/library/traefik:v3.8.0` (v3.7.19 before).

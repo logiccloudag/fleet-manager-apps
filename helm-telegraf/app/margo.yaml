@@ -35,7 +35,7 @@ deploymentProfiles:
         properties:
           # The chart in helm-telegraf/chart.
           repository: oci://ghcr.io/logiccloudag/margo-charts/telegraf-restricted
-          revision: "0.3.0"
+          revision: "0.4.0"
           wait: true
           timeout: "10m0s"
     deviceConstraints:

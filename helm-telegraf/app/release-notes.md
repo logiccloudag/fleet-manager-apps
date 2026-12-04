@@ -6,7 +6,7 @@
   - The endpoint and the TLS CA come from the variables the kubernetes-agent injects (`GRPC_OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_CERTIFICATE`). `otlpEndpoint` (`host:port`) overrides the endpoint.
   - `otlpMeasurements` (default `mqtt_consumer`) limits the output to the MQTT input, so the host metrics stay local. Empty sends every measurement.
   - Telegraf refuses to start when the output is on and no endpoint is known.
-- Chart telegraf-restricted 0.3.0. The compose package is unchanged (1.1.1).
+- Chart telegraf-restricted 0.4.0 (0.3.x belongs to the `rc2` branch). The compose package is unchanged (1.1.1).
 
 ## 1.1.1
 
