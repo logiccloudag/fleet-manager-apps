@@ -48,6 +48,16 @@ jobs:
       - name: Unit tests of the upstream check
         run: python3 -m unittest discover -s scripts/tests -v
 
+      # FM-2029: a pinned chart or compose version that the registry already
+      # holds with other content (for example one that rc2 published) fails
+      # here, before publish.yml would refuse to overwrite it. Read-only:
+      # anonymous pulls of the public packages, nothing is pushed.
+      - name: Publish dry run (no version clash with the registry)
+        run: |
+          set -euo pipefail
+          scripts/mirror-charts.sh --dry-run
+          scripts/publish-compose.sh --dry-run
+
       - name: Local registry with the pinned images, kind cluster
         run: scripts/ci/gate-setup.sh "$LOCAL_REGISTRY_PORT" "$KIND_NODE_IMAGE"
 

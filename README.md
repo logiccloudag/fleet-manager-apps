@@ -78,7 +78,9 @@ belongs to one branch, so `main` never uses a chart version from `rc2`'s
 0.3.x and 0.5.x, `mosquitto-restricted` 0.3.x, `node-red-restricted` 0.1.x,
 `traefik-restricted` 0.3.x and `telegraf-restricted` 0.3.x are `rc2`'s. The
 next `influxdb2-restricted` on `main` is 0.6.0, for example. `mirror-charts.sh`
-refuses to overwrite a tag with different content.
+refuses to overwrite a tag with different content, and the check workflow runs
+`mirror-charts.sh --dry-run` and `publish-compose.sh --dry-run`, so such a
+clash fails the check before the publish (FM-2029).
 
 `grafana`, `influxdb`, `mosquitto`, `node-red` and `telegraf` also have a
 compose package; its version is the `revision` of the compose component in
@@ -604,7 +606,11 @@ there is one, the newest major version. An app can get both actions
   `scripts/upstream-check.py regenerate` rewrites the app. That covers the
   pins, every image reference, the chart version of a wrapper or local
   chart, the revisions, the compose revision when an image changed,
-  `metadata.version`, the release notes and the README table. The full gate
+  `metadata.version`, the release notes and the README table. A new chart
+  version or compose revision is never one that the registry already holds:
+  a patch bump skips taken versions, and a minor or major bump skips every
+  line that holds any tag (FM-2029). So the bot never takes one of `rc2`'s
+  versions (see above). The full gate
   (`scripts/check.sh --cluster --compose <app>`) then runs with the new
   images in a local registry. Green: a commit `chore(<id>): upstream <old>
   → <new>` is pushed, and `publish.yml` is dispatched (a push with the

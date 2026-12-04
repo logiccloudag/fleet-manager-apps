@@ -55,6 +55,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHARTS_TSV = os.path.join(ROOT, "scripts", "charts.tsv")
 IMAGES_TSV = os.path.join(ROOT, "scripts", "images.tsv")
 IMAGE_REGISTRY = os.environ.get("IMAGE_REGISTRY", "ghcr.io/logiccloudag/margo-images")
+# Where mirror-charts.sh publishes local and wrapper charts (its MIRROR_REGISTRY).
+CHART_REGISTRY = os.environ.get("MIRROR_REGISTRY", "oci://ghcr.io/logiccloudag/margo-charts")
 
 
 def log(msg):
@@ -115,6 +117,24 @@ def update_tsv(path, key_col, key, changes, columns):
 
 def oci_tags(repository):
     return run("crane", "ls", repository.removeprefix("oci://")).split()
+
+
+def published_tags(repository):
+    """The tags of a repository we publish to, or [] when the registry says
+    NAME_UNKNOWN. Any other error stops the run, including ghcr.io's DENIED
+    for a package that does not exist yet or is private: a version must
+    never be picked without knowing what the registry already holds
+    (FM-2029)."""
+    res = subprocess.run(("crane", "ls", repository.removeprefix("oci://")), capture_output=True, text=True)
+    if res.returncode == 0:
+        return res.stdout.split()
+    if "NAME_UNKNOWN" in res.stderr or "404" in res.stderr:
+        return []
+    die(f"crane ls {repository} failed: {res.stderr.strip()[-500:]}")
+
+
+def chart_registry(chart):
+    return f"{CHART_REGISTRY}/{chart}"
 
 
 def helm_repo_versions(url, chart):
@@ -276,6 +296,11 @@ def component_revision(doc, ptype):
     return (comps[0]["name"], comps[0]["properties"]["revision"]) if comps else (None, None)
 
 
+def component_repository(doc, ptype):
+    comps = [c for p in doc["deploymentProfiles"] if p["type"] == ptype for c in p["components"]]
+    return comps[0]["properties"]["repository"] if comps else None
+
+
 def replace_image_refs(app, name, old_tag, old_digest, new_tag, new_digest):
     """Rewrites every reference of the image in the app's files. Returns the
     number of changed files; the image pin check of scripts/check.sh fails on
@@ -396,7 +421,8 @@ def cmd_regenerate(plan_path, app):
             chart_version = comp["latest"]
         elif comp["kind"] == "dependency":
             sha = wrapper_dependency_update(app, comp["name"], comp["latest"])
-            chart_version = versions.bump(chart_row["version"], level)
+            chart_version = versions.next_free(chart_row["version"], level,
+                                               published_tags(chart_registry(chart_row["chart"])))
             set_chart_version(app, chart_version)
             update_tsv(CHARTS_TSV, "app", app, {"version": chart_version, "sha256": sha}, CHART_COLS)
             set_revision(margo_path, helm_component, chart_version)
@@ -429,7 +455,8 @@ def cmd_regenerate(plan_path, app):
                 old_app = cur[0] + ".".join(map(str, cur[1]))
                 new_app = new[0] + ".".join(map(str, new[1]))
                 if chart_version == chart_row["version"]:
-                    chart_version = versions.bump(chart_row["version"], level)
+                    chart_version = versions.next_free(chart_row["version"], level,
+                                                       published_tags(chart_registry(chart_row["chart"])))
                 set_chart_version(app, chart_version, (old_app, new_app))
                 update_tsv(CHARTS_TSV, "app", app, {"version": chart_version}, CHART_COLS)
                 set_revision(margo_path, helm_component, chart_version)
@@ -439,7 +466,8 @@ def cmd_regenerate(plan_path, app):
     if chart_row["type"] in ("local", "wrapper") and chart_version != chart_row["version"]:
         readme.append((f"`{chart_row['chart']}` {chart_row['version']}", f"`{chart_row['chart']}` {chart_version}"))
     if image_changed and compose_component:
-        new_rev = versions.bump(compose_revision, level)
+        compose_repo = component_repository(doc, "compose")
+        new_rev = versions.next_free(compose_revision, level, published_tags(compose_repo))
         set_revision(margo_path, compose_component, new_rev)
         notes.append(f"Compose package {new_rev} with the new image.")
     meta_old = str(doc["metadata"]["version"])

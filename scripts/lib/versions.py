@@ -105,3 +105,33 @@ def bump(version, level):
     if level == "patch":
         return f"{major}.{minor}.{patch + 1}"
     return version
+
+
+def next_free(version, level, taken):
+    """`bump(version, level)`, but never a version that `taken` already holds
+    (FM-2029). The rc2 branch publishes to the same registries, so a version
+    may exist with other content; the publish then refuses to overwrite it.
+
+    A minor or major bump also skips a whole line that holds a taken version
+    (any tag with that core, pre-releases included), so main never shares a
+    minor (or major) line with rc2: 0.2.4 + minor with 0.3.0 and 0.3.1 taken
+    is 0.4.0, not 0.3.2. A patch bump skips only the taken versions.
+    """
+    if level not in ("patch", "minor", "major"):
+        return version
+    cores = [core(t) for t in taken if shape(t) is not None]
+
+    def clashes(candidate):
+        c = core(candidate)
+        if level == "major":
+            return any(t[0] == c[0] for t in cores)
+        if level == "minor":
+            return any(t[:2] == c[:2] for t in cores)
+        return any(t == c for t in cores)
+
+    candidate = bump(version, level)
+    for _ in range(1000):
+        if not clashes(candidate):
+            return candidate
+        candidate = bump(candidate, level)
+    raise ValueError(f"no free {level} version after {version}")

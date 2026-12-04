@@ -87,5 +87,40 @@ class HelpersTest(unittest.TestCase):
         self.assertIsNone(versions.shape("release-1.0"))
 
 
+
+class NextFreeTest(unittest.TestCase):
+    """FM-2029: a bump never picks a version the registry already holds."""
+
+    # traefik-restricted on 2026-12-04: rc2 owns 0.3.x.
+    TRAEFIK = ["0.1.0", "0.2.0", "0.2.1", "0.2.2", "0.3.0-openshift.1", "0.2.3", "0.3.0",
+               "0.3.1", "0.2.4", "0.3.2"]
+
+    def test_free_bump_is_the_plain_bump(self):
+        self.assertEqual(versions.next_free("0.4.0", "patch", self.TRAEFIK), "0.4.1")
+        self.assertEqual(versions.next_free("0.4.0", "minor", self.TRAEFIK), "0.5.0")
+
+    def test_minor_bump_skips_rc2_line(self):
+        # The 2026-11-30 bump 0.2.4 -> 0.3.0 that blocked every publish.
+        self.assertEqual(versions.next_free("0.2.4", "minor", self.TRAEFIK), "0.4.0")
+
+    def test_pre_release_tag_marks_a_line_as_taken(self):
+        self.assertEqual(versions.next_free("0.2.4", "minor", ["0.3.0-openshift.1"]), "0.4.0")
+
+    def test_patch_bump_skips_taken_patches_only(self):
+        self.assertEqual(versions.next_free("0.2.1", "patch", ["0.2.2", "0.2.3", "0.3.0"]), "0.2.4")
+
+    def test_major_bump_skips_a_taken_major(self):
+        self.assertEqual(versions.next_free("1.4.0", "major", ["2.0.0-rc1", "3.1.0"]), "4.0.0")
+
+    def test_empty_registry(self):
+        self.assertEqual(versions.next_free("0.6.0", "minor", []), "0.7.0")
+
+    def test_unparseable_tags_are_ignored(self):
+        self.assertEqual(versions.next_free("0.6.0", "patch", ["latest", "sha256-abc.sig"]), "0.6.1")
+
+    def test_no_bump_keeps_the_version(self):
+        self.assertEqual(versions.next_free("0.6.0", "none", ["0.6.0"]), "0.6.0")
+
+
 if __name__ == "__main__":
     unittest.main()
