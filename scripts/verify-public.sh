@@ -60,10 +60,12 @@ while IFS="$(printf '\t')" read -r app chart version _type _source _sha; do
   fi
   if [ -n "$(python3 "$PY" components "$REPO_ROOT/$app/app/margo.yaml" compose)" ]; then
     read -r repository revision <<<"$(python3 -c '
-import sys, yaml
-d = yaml.safe_load(open(sys.argv[1]))
-c = [c for p in d["deploymentProfiles"] if p["type"] == "compose" for c in p["components"]][0]
-print(c["properties"]["repository"], c["properties"]["revision"])' "$REPO_ROOT/$app/app/margo.yaml")"
+import sys
+sys.path.insert(0, sys.argv[2])
+from margo_check import load_yaml, profile_type, profiles_of
+d = load_yaml(sys.argv[1])
+c = [c for p in profiles_of(d) if profile_type(p) == "compose" for c in p["components"]][0]
+print(c["properties"]["repository"], c["properties"]["revision"])' "$REPO_ROOT/$app/app/margo.yaml" "$(dirname "$PY")")"
     ref="$COMPOSE_REGISTRY/${repository##*/}:$revision"
     if oras manifest fetch "${ORAS_ANON[@]}" "$ref" >/dev/null 2>&1; then
       log "compose $ref: public"
