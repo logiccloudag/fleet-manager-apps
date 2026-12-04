@@ -18,14 +18,10 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # A fixed non-root UID: the image's own telegraf user is an Alpine
-      # system user without a fixed UID. Telegraf writes no file.
+      # IDs: assigned by OpenShift's SCC, fixed elsewhere (see the helper).
+      # Telegraf writes no file.
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 10001
-        runAsGroup: 10001
-        seccompProfile:
-          type: RuntimeDefault
+        {{- include "telegraf.podSecurityContext" . | nindent 8 }}
       containers:
         - name: telegraf
           image: {{ include "telegraf.image" . | quote }}

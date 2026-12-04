@@ -71,19 +71,19 @@ reference it as `<name>:<tag>@<digest>`. `scripts/images.tsv` pins it.
 
 | App (`id`) | Chart in `margo-charts` | Upstream chart | Chart license | Application and image | Type |
 | --- | --- | --- | --- | --- | --- |
-| `grafana` | `grafana` 13.7.0 | `oci://ghcr.io/grafana-community/helm-charts/grafana` 13.7.0 | Apache-2.0 | Grafana 13.2.4, copy of `docker.io/grafana/grafana:13.2.4-distroless` (AGPL-3.0) | mirror |
-| `influxdb` | `influxdb2-restricted` 0.6.0 | `influxdb2` 2.1.2 from `https://helm.influxdata.com` (a dependency) | MIT | InfluxDB 2.10.1, copy of `docker.io/library/influxdb:2.10.1-alpine` (MIT) | wrapper |
-| `mosquitto` | `mosquitto-restricted` 0.2.1 | none: the chart is in `helm-mosquitto/chart` | this repository | Eclipse Mosquitto 2.1.4, copy of `docker.io/library/eclipse-mosquitto:2.1.4-alpine` (EPL-2.0/EDL-1.0) | local |
-| `node-red` | `node-red` 0.40.2 | `oci://ghcr.io/schwarzit/charts/node-red` 0.40.2 | Apache-2.0 | Node-RED 4.1.2, copy of `docker.io/nodered/node-red:4.1.2` (Apache-2.0) | mirror |
-| `traefik` | `traefik-restricted` 0.4.0 | none: the chart is in `helm-traefik/chart` | this repository | Traefik v3.8.0, copy of `docker.io/library/traefik:v3.8.0` (MIT) | local |
-| `telegraf` | `telegraf-restricted` 0.4.0 | none: the chart is in `helm-telegraf/chart` | this repository | Telegraf 1.40.4, copy of `docker.io/library/telegraf:1.40.4-alpine` (MIT) | local |
+| `grafana` | `grafana-restricted` 0.2.0 | `grafana` 13.7.0 from `oci://ghcr.io/grafana-community/helm-charts` (a dependency, patched) | Apache-2.0 | Grafana 13.2.4, copy of `docker.io/grafana/grafana:13.2.4-distroless` (AGPL-3.0) | wrapper |
+| `influxdb` | `influxdb2-restricted` 0.7.0 | `influxdb2` 2.1.2 from `https://helm.influxdata.com` (a dependency, patched) | MIT | InfluxDB 2.10.1, copy of `docker.io/library/influxdb:2.10.1-alpine` (MIT) | wrapper |
+| `mosquitto` | `mosquitto-restricted` 0.4.0 | none: the chart is in `helm-mosquitto/chart` | this repository | Eclipse Mosquitto 2.1.4, copy of `docker.io/library/eclipse-mosquitto:2.1.4-alpine` (EPL-2.0/EDL-1.0) | local |
+| `node-red` | `node-red-restricted` 0.2.0 | `node-red` 0.40.2 from `oci://ghcr.io/schwarzit/charts` (a dependency, patched) | Apache-2.0 | Node-RED 4.1.2, copy of `docker.io/nodered/node-red:4.1.2` (Apache-2.0) | wrapper |
+| `traefik` | `traefik-restricted` 0.5.0 | none: the chart is in `helm-traefik/chart` | this repository | Traefik v3.8.0, copy of `docker.io/library/traefik:v3.8.0` (MIT) | local |
+| `telegraf` | `telegraf-restricted` 0.5.0 | none: the chart is in `helm-telegraf/chart` | this repository | Telegraf 1.40.4, copy of `docker.io/library/telegraf:1.40.4-alpine` (MIT) | local |
 
 The `rc2` branch publishes to the same chart registry. A chart version
 belongs to one branch, so `main` never uses a chart version from `rc2`'s
 `scripts/charts.tsv`: `grafana-restricted` 0.1.x, `influxdb2-restricted`
 0.3.x and 0.5.x, `mosquitto-restricted` 0.3.x, `node-red-restricted` 0.1.x,
 `traefik-restricted` 0.3.x and `telegraf-restricted` 0.3.x are `rc2`'s. The
-next `influxdb2-restricted` on `main` is 0.6.0, for example. `mirror-charts.sh`
+next `influxdb2-restricted` on `main` is 0.7.0, for example. `mirror-charts.sh`
 refuses to overwrite a tag with different content, and the check workflow runs
 `mirror-charts.sh --dry-run` and `publish-compose.sh --dry-run`, so such a
 clash fails the check before the publish (FM-2029).
@@ -93,15 +93,23 @@ compose package; its version is the `revision` of the compose component in
 `app/margo.yaml`. Traefik has no compose profile: it is a Kubernetes ingress
 controller.
 
-A mirror chart cannot be changed, so its image is set by fixed parameters
-(Grafana: `image.registry`, `image.repository`, `image.tag`, `image.sha`;
-Node-RED has no digest field, so `image.tag` is `<tag>@<digest>`). The
-wrapper and local charts set it in their `values.yaml`.
+A mirror chart cannot be changed, so its image would be set by fixed
+parameters. No app uses a mirror chart at the moment (FM-2034, see
+"OpenShift and Pod Security"). Grafana sets its image by the parameters
+`image.registry`, `image.repository`, `image.tag` and `image.sha` of the
+dependency (pointers start with `grafana.`); Node-RED has no digest field, so
+`image.tag` is `<tag>@<digest>`. The other wrapper charts and the local
+charts set the image in their `values.yaml`.
 
 - **mirror**: `scripts/mirror-charts.sh` pushes the upstream `.tgz`
   unchanged. Its SHA-256 is pinned in `scripts/charts.tsv`.
 - **wrapper**: the chart is packaged from `helm-<app>/chart`. It contains
-  the upstream chart unchanged as a dependency, whose `.tgz` SHA-256 is pinned.
+  the upstream chart as a dependency, whose `.tgz` SHA-256 is pinned. A
+  wrapper may carry `chart/patches/*.patch`: `scripts/lib/charts.sh` unpacks
+  the digest-checked dependency, applies the patches without fuzz and
+  removes `patches/` before it packages (a patch that does not apply is an
+  error). Grafana, InfluxDB and Node-RED use one patch to make the pod
+  security context OpenShift-aware (see "OpenShift and Pod Security").
 - **local**: the chart is packaged from `helm-<app>/chart` and has no
   dependency.
 
@@ -129,8 +137,14 @@ must check both.
 ### Why these charts
 
 - **Grafana.** The `grafana` chart in `grafana/helm-charts` is deprecated.
-  It moved to `grafana-community/helm-charts`, a verified publisher.
-- **Node-RED.** The schwarzit chart is restricted-compliant by default.
+  It moved to `grafana-community/helm-charts`, a verified publisher. The
+  `grafana-restricted` wrapper in `helm-grafana/chart` depends on it and
+  switches off the root `init-chown-data` container, the RBAC objects and the
+  test resources with typed values, and makes the pod OpenShift-aware.
+- **Node-RED.** The schwarzit chart is restricted-compliant, but it fixes
+  `runAsUser`, `runAsGroup` and `fsGroup` to 1000, which OpenShift rejects
+  (see "OpenShift and Pod Security"). The `node-red-restricted` wrapper in
+  `helm-node-red/chart` fixes that.
 - **Mosquitto.** No official chart exists. The community charts we checked
   (HelmForge 1.5.0, k8sonlab 2.7.3, alekc 0.3.0, bdclark 0.6.1) render no
   security context, and a string parameter cannot add one (see
@@ -139,8 +153,8 @@ must check both.
   `mosquitto-restricted` chart in `helm-mosquitto/chart` therefore runs the
   official image itself:
   - it renders a ConfigMap, a Service, an optional PVC and a Deployment;
-  - it has fixed Pod Security `restricted` settings (UID 1883, read-only root
-    file system);
+  - it has fixed Pod Security `restricted` settings (read-only root
+    file system; OpenShift assigns the UID, elsewhere 1883);
   - it works on Kubernetes 1.21 and later (`kubeVersion: ">=1.21.0-0"`);
   - anonymous access is off by default;
   - it reads every value string-safely, so `"false"` works.
@@ -166,8 +180,8 @@ must check both.
   that a string parameter cannot set either. The `telegraf-restricted` chart in
   `helm-telegraf/chart` therefore runs the official image itself:
   - it renders a ConfigMap, a Service and a Deployment;
-  - it has fixed Pod Security `restricted` settings (UID 10001, read-only
-    root file system) and starts `telegraf` directly, without the image's
+  - it has fixed Pod Security `restricted` settings (read-only
+    root file system; OpenShift assigns the UID, elsewhere 10001) and starts `telegraf` directly, without the image's
     root-dropping entrypoint;
   - it collects Telegraf's own metrics and the node's CPU, memory, kernel
     and disk I/O figures (the kernel does not separate them per container),
@@ -199,8 +213,8 @@ must check both.
     `extensions`): a Role can never grant more than the agent has;
   - HTTP only, Service type NodePort by default (`serviceType`,
     `webNodePort`);
-  - fixed Pod Security `restricted` settings (UID 65532, read-only root file
-    system).
+  - fixed Pod Security `restricted` settings (read-only root file
+    system; OpenShift assigns the UID, elsewhere 65532).
 
   It needs a kubernetes-agent installed with the opt-in
   `workloadPermissions.rbac=true` (KA-211). To reach an app through it, enable
@@ -218,7 +232,8 @@ must check both.
     `values.schema.json` rejects string values, and QuenchWorks is a very new
     publisher that ships its own rebuilt images.
 
-  The wrapper keeps the official chart unchanged and sets the typed values in
+  The wrapper keeps the official chart, patched only in its security
+  contexts (see "OpenShift and Pod Security"), and sets the typed values in
   its own `values.yaml`:
   - the security context;
   - `pdb.create: false`;
@@ -334,9 +349,12 @@ constraints 1 to 7; `--cluster` also exercises 8 on the test cluster.
      rejects, and lists such as `capabilities.drop`. They must be chart
      defaults, or wrapper values.
    - Helm treats every non-empty string as true. `"false"` therefore
-     switches nothing off. To switch off a chart boolean that defaults to true,
-     the parameter value must be the empty string `""` (for example
-     `rbac.create: ""`). A parameter without targets never reaches the agent.
+     switches nothing off, and an empty string cannot do it either: the
+     workload manager omits a parameter whose value is empty (null, `""`,
+     `[]`; FM-1850), so the chart default applies (FM-2034: this is how
+     Grafana's `init-chown-data` stayed on). A chart boolean that defaults to
+     true must be switched off by a wrapper value (`rbac.create: false`).
+     A parameter without targets never reaches the agent.
    - A chart with a typed `values.schema.json` rejects a string where it wants
      a number or a boolean.
    - Quote every `value` in `margo.yaml`. `scripts/check.sh` fails on an
@@ -366,7 +384,11 @@ constraints 1 to 7; `--cluster` also exercises 8 on the test cluster.
 
    In addition, the pod must not use hostPath, hostNetwork or hostPort, and
    must not run root init containers (for example Grafana's
-   `init-chown-data`).
+   `init-chown-data`, which the wrapper switches off).
+
+   On OpenShift and MicroShift the SCC `restricted-v2` also applies, and the
+   agent's namespaces may not use `anyuid` or `nonroot`: see "OpenShift and
+   Pod Security".
 6. **One namespace.** The agent installs into its own namespace, and only
    there. **The deployment target namespace in fleet-manager must equal the
    agent's namespace**, or the agent rejects the deployment
@@ -391,6 +413,54 @@ parameters (for example `rbacCreate`, `initChownDataEnabled` and
 `persistenceEnabled`) keep a chart inside these constraints. They are
 documented in each `margo.yaml` and are not listed in `configuration`, so
 the fleet-manager UI does not offer them. Do not override them.
+
+## OpenShift and Pod Security
+
+OpenShift's SCC `restricted-v2` assigns `runAsUser`, `runAsGroup` and
+`fsGroup` from the namespace's UID range (for example 1000140000 to
+1000149999) and rejects any other value: `runAsUser 65532 must be in
+[1000140000, 1000149999]`. The pod then runs as the assigned UID in group 0.
+Another cluster assigns nothing, so the official images of Mosquitto, Telegraf
+and Traefik (root) and InfluxDB (starts as root) need a numeric non-root UID
+there for `runAsNonRoot`. Every chart therefore detects OpenShift (FM-2034):
+
+- **Detection.** `.Capabilities.APIVersions.Has "security.openshift.io/v1"`,
+  the API group of the SCCs. `helm template` needs `--api-versions
+  security.openshift.io/v1` to see it; the kubernetes-agent's Helm run sees
+  the cluster's real API groups.
+- **On OpenShift** the chart sets no `runAsUser`, `runAsGroup` and `fsGroup`
+  at pod or container level. `runAsNonRoot: true`, seccomp `RuntimeDefault`,
+  `allowPrivilegeEscalation: false` and `capabilities.drop: [ALL]` stay.
+- **Elsewhere** it sets the image's own IDs: Mosquitto 1883 (fsGroup 1883),
+  Telegraf 10001, Traefik 65532, InfluxDB 1000 (fsGroup 1000), Node-RED 1000
+  (fsGroup 1000), Grafana 472 (fsGroup 472).
+- **Override.** The value `openshift` (local charts) or `global.openshift`
+  (wrappers) is `auto` (default), `true` or `false`. It is a typed chart
+  value, not a Margo parameter.
+- **How.** The local charts render the pod security context in a helper
+  template (`<app>.podSecurityContext`). The upstream charts of Grafana,
+  InfluxDB and Node-RED read a typed map with `toYaml`, so each wrapper
+  carries `chart/patches/0001-openshift-ids.patch`: a helper
+  (`restricted.securityContext`) and the lines that use it. The wrapper's
+  `values.yaml` removes the upstream IDs with `null` and lists the IDs to add
+  outside OpenShift (`*OutsideOpenShift`).
+- **Images must work with a random UID in group 0.** Every path a container
+  writes must be an `emptyDir` or a PVC, never a path of the image that is
+  owned by the fixed UID. Mosquitto writes `/mosquitto/data` (volume) and the
+  memory volume of the password file; Telegraf and Traefik write no file
+  (read-only root file system); InfluxDB writes its PVC; Grafana writes its
+  PVC and `/tmp`; Node-RED writes its PVC (`/data`). The PVC is group-writable
+  because the SCC sets `fsGroup` itself. Not proven on a real OpenShift
+  cluster by this repository's checks.
+
+`scripts/check.sh` enforces both renders for every chart: a render with the
+chart defaults, and a render with the Margo parameter defaults, must pass Pod
+Security `restricted` (privileged, privilege escalation, capabilities,
+`runAsNonRoot`, seccomp, hostPath, host namespaces, host ports; init
+containers too), and a render with `--api-versions security.openshift.io/v1`
+must also set no `runAsUser`, `runAsGroup` or `fsGroup`
+(`scripts/lib/pod_security.py`, `python3 scripts/lib/margo_check.py
+pod-security <render> <plain|openshift>`).
 
 ## Known issues
 
@@ -559,10 +629,12 @@ on any failure. The stages for each app are:
       `values.yaml`.
    3. In `app/release-notes.md`, add a section for the new `metadata.version`.
 
-   For the InfluxDB wrapper, the steps differ:
-   1. Change the dependency version in `helm-influxdb/chart/Chart.yaml`.
-   2. Run `helm dependency update helm-influxdb/chart` and commit
-      `Chart.lock`.
+   For a wrapper (InfluxDB, Grafana, Node-RED), the steps differ:
+   1. Change the dependency version in `helm-<app>/chart/Chart.yaml`.
+   2. Run `helm dependency update helm-<app>/chart` and commit
+      `Chart.lock`. Do not commit `charts/`. Check that
+      `chart/patches/*.patch` still applies (`scripts/check.sh <app>`);
+      regenerate a patch that does not.
    3. Bump the wrapper's own `version`.
    4. Put the dependency's SHA-256 and the wrapper version in
       `scripts/charts.tsv`.
@@ -579,7 +651,10 @@ on any failure. The stages for each app are:
 2. In `scripts/images.tsv`, set `tag` and `digest`.
 3. Change every reference to `ghcr.io/logiccloudag/margo-images/<name>:<tag>@<digest>`:
    - a mirror chart: the fixed image parameters in `app/margo.yaml`;
-   - a wrapper or local chart: `values.yaml`, and bump the chart `version`
+   - Grafana and Node-RED (wrappers): the fixed image parameters in
+     `app/margo.yaml`, and bump the chart `version` (in `Chart.yaml`,
+     `scripts/charts.tsv` and `revision`);
+   - another wrapper or local chart: `values.yaml`, and bump the chart `version`
      (in `Chart.yaml`, `scripts/charts.tsv` and `revision`);
    - `compose/compose.yaml` (here `ghcr.io/logiccloudag/margo-images/<name>:<tag>`,
      without `@<digest>`: the FLECS device agent rejects a reference with both
@@ -601,10 +676,10 @@ stable upstream versions of every pin:
 
 | Pin | Upstream source |
 | --- | --- |
-| mirror chart (Grafana, Node-RED) | the chart's OCI tags |
-| wrapper chart (InfluxDB) | its dependency in the Helm repository index |
-| image, `track` `tags` (InfluxDB, Mosquitto, Traefik) | the newest upstream tag of the same shape: same prefix and suffix (`2.9.1-alpine`, `v3.7.14`), no `rc`, `alpha`, `beta`, `dev` or nightly tags |
-| image, `track` `chart` (Grafana, Node-RED) | the `appVersion` of the new mirror chart, with the tag's prefix and suffix |
+| mirror chart (none at the moment) | the chart's OCI tags |
+| wrapper chart (InfluxDB, Grafana, Node-RED) | its dependency in the Helm repository index, or its OCI tags |
+| image, `track` `tags` (all apps) | the newest upstream tag of the same shape: same prefix and suffix (`2.9.1-alpine`, `v3.7.14`), no `rc`, `alpha`, `beta`, `dev` or nightly tags |
+| image, `track` `chart` (none at the moment) | the `appVersion` of the new mirror chart, with the tag's prefix and suffix |
 
 Per pin, `scripts/upstream-check.py plan` records two versions: the
 newest within the current major version (the update target) and, when

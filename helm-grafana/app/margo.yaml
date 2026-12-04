@@ -2,11 +2,12 @@ apiVersion: v1
 id: grafana
 metadata:
   name: Grafana
-  version: "1.6.0"
+  version: "1.7.0"
   description: >-
     Grafana 13 for dashboards and visualisation of time series data, installed
-    from the upstream grafana-community Helm chart. Runs under Pod Security
-    "restricted" with namespace-scoped resources only. Requires Kubernetes
+    from a thin logiccloud wrapper around the upstream grafana-community Helm
+    chart. Runs under Pod Security "restricted", on OpenShift under the
+    restricted SCC, with namespace-scoped resources only. Requires Kubernetes
     1.25 or later (the chart declares kubeVersion ^1.25.0-0); it does not
     install on older clusters such as MicroShift 4.8 (Kubernetes 1.21).
     A compose profile runs the same image with Docker Compose.
@@ -33,9 +34,11 @@ deploymentProfiles:
     components:
       - name: grafana
         properties:
-          # Unchanged mirror of oci://ghcr.io/grafana-community/helm-charts/grafana.
-          repository: oci://ghcr.io/logiccloudag/margo-charts/grafana
-          revision: "13.7.0"
+          # The wrapper chart in helm-grafana/chart (it vendors the
+          # grafana-community grafana 13.7.0 chart as a dependency, patched
+          # only in its security contexts).
+          repository: oci://ghcr.io/logiccloudag/margo-charts/grafana-restricted
+          revision: "0.2.0"
           wait: true
           timeout: "10m0s"
     placementConstraints:
@@ -86,11 +89,14 @@ deploymentProfiles:
             operator: GtEq
             values: [5]
 # Every parameter reaches the kubernetes-agent as a string and is set like
-# `helm --set-string` at the dot path in `pointer`. Helm treats every
-# non-empty string as true, so a chart boolean that defaults to true can only
-# be switched off with the empty string "". The parameters marked "Fixed" make
-# the chart pass Pod Security "restricted" and stay inside the agent's
-# namespace-scoped Role. They are not listed in `configuration`: do not
+# `helm --set-string` at the dot path in `pointer`. The pointers start with
+# "grafana." because the upstream chart is a dependency of the wrapper chart.
+# The wrapper sets the typed values a string cannot express: no root
+# init-chown-data container, no RBAC objects, no test resources, and no
+# runAsUser, runAsGroup or fsGroup on OpenShift (the restricted SCC assigns
+# them). A parameter with an empty value never reaches the chart (the WFM
+# omits it, FM-1850), so an empty string cannot switch a boolean off. The
+# parameters marked "Fixed" are not listed in `configuration`: do not
 # override them.
 # A target of a *-compose component names an environment variable of
 # compose/compose.yaml instead (Margo Target.pointer for compose); its
@@ -103,74 +109,47 @@ parameters:
   imageRegistry:
     value: "ghcr.io"
     targets:
-      - pointer: image.registry
+      - pointer: grafana.image.registry
         components: [grafana]
   imageRepository:
     value: "logiccloudag/margo-images/grafana"
     targets:
-      - pointer: image.repository
+      - pointer: grafana.image.repository
         components: [grafana]
   imageTag:
     value: "13.2.4-distroless"
     targets:
-      - pointer: image.tag
+      - pointer: grafana.image.tag
         components: [grafana]
   # The chart prefixes "sha256:" itself.
   imageSha:
     value: "ae3d3add290adbe6a88412229f5d76fd7bb82743050881698642d3d62f277e35"
     targets:
-      - pointer: image.sha
-        components: [grafana]
-  # Fixed: the agent's Role cannot create Role, RoleBinding or ClusterRole
-  # objects. Grafana needs RBAC only for its (disabled) sidecars.
-  rbacCreate:
-    value: ""
-    targets:
-      - pointer: rbac.create
-        components: [grafana]
-  # Fixed: keep any RBAC the chart renders namespaced (no ClusterRole).
-  rbacNamespaced:
-    value: "true"
-    targets:
-      - pointer: rbac.namespaced
-        components: [grafana]
-  # Fixed: the init-chown-data init container runs as root, which Pod
-  # Security "restricted" forbids. The pod's fsGroup (472) already gives
-  # Grafana write access to the volume.
-  initChownDataEnabled:
-    value: ""
-    targets:
-      - pointer: initChownData.enabled
-        components: [grafana]
-  # Fixed: no `helm test` resources.
-  testFrameworkEnabled:
-    value: ""
-    targets:
-      - pointer: testFramework.enabled
+      - pointer: grafana.image.sha
         components: [grafana]
   # Fixed: store dashboards and the SQLite database on a PVC of the cluster
   # default StorageClass. "false" would NOT disable it (non-empty string).
   persistenceEnabled:
     value: "true"
     targets:
-      - pointer: persistence.enabled
+      - pointer: grafana.persistence.enabled
         components: [grafana]
   persistenceSize:
     value: "5Gi"
     targets:
-      - pointer: persistence.size
+      - pointer: grafana.persistence.size
         components: [grafana]
   servicePort:
     value: "80"
     targets:
-      - pointer: service.port
+      - pointer: grafana.service.port
         components: [grafana]
       - pointer: GRAFANA_PORT
         components: [grafana-compose]
   adminUser:
     value: "admin"
     targets:
-      - pointer: adminUser
+      - pointer: grafana.adminUser
         components: [grafana]
       - pointer: GF_SECURITY_ADMIN_USER
         components: [grafana-compose]
@@ -179,7 +158,7 @@ parameters:
   adminPassword:
     value: ""
     targets:
-      - pointer: adminPassword
+      - pointer: grafana.adminPassword
         components: [grafana]
       - pointer: GF_SECURITY_ADMIN_PASSWORD
         components: [grafana-compose]
@@ -189,7 +168,7 @@ parameters:
   adminExistingSecret:
     value: ""
     targets:
-      - pointer: admin.existingSecret
+      - pointer: grafana.admin.existingSecret
         components: [grafana]
   # [public_dashboards] enabled in grafana.ini, set through Grafana's
   # environment override GF_PUBLIC_DASHBOARDS_ENABLED (the chart key
@@ -199,7 +178,7 @@ parameters:
   publicDashboards:
     value: "true"
     targets:
-      - pointer: env.GF_PUBLIC_DASHBOARDS_ENABLED
+      - pointer: grafana.env.GF_PUBLIC_DASHBOARDS_ENABLED
         components: [grafana]
       - pointer: GF_PUBLIC_DASHBOARDS_ENABLED
         components: [grafana-compose]
@@ -210,24 +189,24 @@ parameters:
   allowEmbedding:
     value: "false"
     targets:
-      - pointer: env.GF_SECURITY_ALLOW_EMBEDDING
+      - pointer: grafana.env.GF_SECURITY_ALLOW_EMBEDDING
         components: [grafana]
       - pointer: GF_SECURITY_ALLOW_EMBEDDING
         components: [grafana-compose]
   cpuRequest:
     value: "100m"
     targets:
-      - pointer: resources.requests.cpu
+      - pointer: grafana.resources.requests.cpu
         components: [grafana]
   memoryRequest:
     value: "128Mi"
     targets:
-      - pointer: resources.requests.memory
+      - pointer: grafana.resources.requests.memory
         components: [grafana]
   memoryLimit:
     value: "512Mi"
     targets:
-      - pointer: resources.limits.memory
+      - pointer: grafana.resources.limits.memory
         components: [grafana]
 configuration:
   sections:

@@ -1,5 +1,10 @@
 # Release Notes
 
+## 1.6.0
+
+- Chart: influxdb2-restricted 0.7.0 (FM-2034). Fix: the pod failed on OpenShift and MicroShift. On OpenShift (API group `security.openshift.io/v1`) the chart now sets no `runAsUser`, `runAsGroup` and `fsGroup`: the restricted SCC assigns them from the namespace's UID range and rejects fixed IDs (`runAsUser 1000 must be in [1000140000, 1000149999]`). The same holds for the `v1Databases` Job. On any other cluster it still uses UID and GID 1000 (fsGroup 1000). The chart value `global.openshift` (`auto`, `true`, `false`) overrides the detection. The upstream chart is patched for this (`chart/patches/0001-openshift-ids.patch`); packaging applies the patch to the pinned, digest-checked upstream chart.
+- The compose package is unchanged.
+
 ## 1.5.0
 
 - Margo PR4 form (deployment profile `key`, `placementConstraints` instead of `deviceConstraints`) for fleet-manager since its PR4 cut-over (FM-2030). The chart and the compose package are unchanged.

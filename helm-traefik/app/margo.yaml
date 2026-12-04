@@ -2,7 +2,7 @@ apiVersion: v1
 id: traefik
 metadata:
   name: Traefik
-  version: "1.4.0"
+  version: "1.5.0"
   description: >-
     Traefik 3.7 ingress controller from the official traefik image, installed
     from traefik-restricted, a small logiccloud chart. It serves the
@@ -37,7 +37,7 @@ deploymentProfiles:
         properties:
           # The chart in helm-traefik/chart.
           repository: oci://ghcr.io/logiccloudag/margo-charts/traefik-restricted
-          revision: "0.4.0"
+          revision: "0.5.0"
           wait: true
           timeout: "5m0s"
     placementConstraints:
@@ -61,8 +61,9 @@ deploymentProfiles:
 # Every parameter reaches the kubernetes-agent as a string and is set like
 # `helm --set-string` at the dot path in `pointer`. The chart reads every
 # value string-safely: numbers may be strings.
-# The Pod Security settings (UID 65532, seccomp RuntimeDefault, no privilege
-# escalation, all capabilities dropped, read-only root file system) and the
+# The Pod Security settings (non-root UID: assigned by OpenShift, 65532 on
+# other clusters; seccomp RuntimeDefault, no privilege escalation, all
+# capabilities dropped, read-only root file system) and the
 # namespaced Role (Ingresses, Services, EndpointSlices, Secrets of the
 # agent's namespace) are fixed in the chart and are not parameters.
 parameters:

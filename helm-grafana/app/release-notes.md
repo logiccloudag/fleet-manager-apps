@@ -1,5 +1,11 @@
 # Release Notes
 
+## 1.7.0
+
+- The chart is now grafana-restricted 0.2.0 (FM-2034), a thin wrapper around the upstream grafana-community grafana 13.7.0 chart (it was the upstream chart itself). Fix 1: the `init-chown-data` init container (runs as root, violates Pod Security `restricted`) is switched off by a typed wrapper value. The parameter that was meant to do it (an empty string) never reached the chart, because the workload manager omits an empty parameter value; the same holds for the RBAC objects and the test resources, which are now off in the wrapper too.
+- Fix 2: the pod failed on OpenShift and MicroShift. On OpenShift (API group `security.openshift.io/v1`) the chart now sets no `runAsUser`, `runAsGroup` and `fsGroup`: the restricted SCC assigns them from the namespace's UID range and rejects fixed IDs (`runAsUser 472 must be in [1000140000, 1000149999]`). On any other cluster it still uses UID, GID and fsGroup 472. The chart value `global.openshift` (`auto`, `true`, `false`) overrides the detection. The upstream chart is patched for this (`chart/patches/0001-openshift-ids.patch`); packaging applies the patch to the pinned, digest-checked upstream chart.
+- The compose package is unchanged.
+
 ## 1.6.0
 
 - Margo PR4 form (deployment profile `key`, `placementConstraints` instead of `deviceConstraints`) for fleet-manager since its PR4 cut-over (FM-2030). The chart and the compose package are unchanged.

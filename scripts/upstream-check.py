@@ -28,7 +28,9 @@ Subcommands:
 Upstream sources:
   - a mirror chart: its tags (OCI) or its Helm repository index;
   - a wrapper chart: the version of its dependency in the Helm repository
-    index;
+    index (or the tags of its OCI repository). A wrapper may carry
+    chart/patches/*.patch; a bump whose upstream chart no longer takes a patch
+    fails at the gate (scripts/lib/charts.sh apply_patches);
   - an image with track "tags": the newest upstream tag of the same shape
     (scripts/lib/versions.py);
   - an image with track "chart": the appVersion of the app's new mirror
@@ -179,6 +181,15 @@ def sha256_file(path):
     return h.hexdigest()
 
 
+def dependency_source(dep):
+    """The chart source of a wrapper's dependency, as chart_candidates reads it:
+    oci://<registry>/<path>/<name> for an OCI repository, else
+    <https repo>#<name>."""
+    if str(dep["repository"]).startswith("oci://"):
+        return f"{str(dep['repository']).rstrip('/')}/{dep['name']}"
+    return f"{dep['repository']}#{dep['name']}"
+
+
 def wrapper_dependency(app):
     chart = load_yaml(os.path.join(ROOT, app, "chart", "Chart.yaml"))
     deps = chart.get("dependencies") or []
@@ -212,7 +223,7 @@ def plan_app(chart_row, image_rows):
         components.append(chart)
     elif chart_row["type"] == "wrapper":
         dep = wrapper_dependency(app)
-        source = f"{dep['repository']}#{dep['name']}"
+        source = dependency_source(dep)
         components.append(version_component({"kind": "dependency", "name": dep["name"], "source": source},
                                              str(dep["version"]), chart_candidates(source)))
     for img in image_rows:
@@ -382,7 +393,8 @@ def wrapper_dependency_update(app, dep_name, new_version):
         env = dict(os.environ, HELM_REPOSITORY_CONFIG=os.path.join(tmp, "repositories.yaml"),
                    HELM_REPOSITORY_CACHE=os.path.join(tmp, "cache"))
         dep = wrapper_dependency(app)
-        run("helm", "repo", "add", "dep1", dep["repository"], env=env)
+        if not str(dep["repository"]).startswith("oci://"):
+            run("helm", "repo", "add", "dep1", dep["repository"], env=env)
         run("helm", "dependency", "update", chart_dir, env=env)
     tgz = os.path.join(chart_dir, "charts", f"{dep_name}-{new_version}.tgz")
     if not os.path.isfile(tgz):

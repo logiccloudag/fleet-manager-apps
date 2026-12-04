@@ -1,5 +1,9 @@
 # Release Notes
 
+## 1.5.0
+
+- Chart: traefik-restricted 0.5.0 (FM-2034). Fix: the pod failed on OpenShift and MicroShift. On OpenShift (API group `security.openshift.io/v1`) the chart now sets no `runAsUser`, `runAsGroup` and `fsGroup`: the restricted SCC assigns them from the namespace's UID range and rejects fixed IDs (`runAsUser 65532 must be in [1000140000, 1000149999]`). On any other cluster it still uses UID and GID 65532. The chart value `openshift` (`auto`, `true`, `false`) overrides the detection. `runAsNonRoot`, seccomp `RuntimeDefault`, no privilege escalation and dropped capabilities stay.
+
 ## 1.4.0
 
 - Margo PR4 form (deployment profile `key`, `placementConstraints` instead of `deviceConstraints`) for fleet-manager since its PR4 cut-over (FM-2030). The chart and the compose package are unchanged.

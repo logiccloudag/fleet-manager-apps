@@ -1,0 +1,24 @@
+apiVersion: v2
+name: grafana-restricted
+description: >-
+  Grafana for the kubernetes-agent. A thin wrapper around the upstream
+  grafana-community grafana chart. It sets the typed values Pod Security
+  "restricted" and the agent's namespace-scoped Role need (no root
+  init-chown-data container, no RBAC, no test resources), and it leaves
+  runAsUser, runAsGroup and fsGroup to OpenShift's restricted SCC. Margo
+  parameters reach the agent as strings only (an empty one not at all), so
+  these values cannot be set through parameters.
+type: application
+version: 0.2.0
+appVersion: "13.2.4"
+kubeVersion: ^1.25.0-0
+home: https://github.com/logiccloudag/fleet-manager-apps
+sources:
+  - https://github.com/grafana-community/helm-charts/tree/main/charts/grafana
+  - https://github.com/grafana/grafana
+annotations:
+  artifacthub.io/license: Apache-2.0
+dependencies:
+  - name: grafana
+    version: 13.7.0
+    repository: oci://ghcr.io/grafana-community/helm-charts

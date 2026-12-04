@@ -1,3 +1,6 @@
 # Downloaded dependency of the InfluxDB wrapper chart (helm dependency build).
 helm-influxdb/chart/charts/
 __pycache__/
+# Downloaded dependencies of the Grafana and Node-RED wrapper charts.
+helm-grafana/chart/charts/
+helm-node-red/chart/charts/

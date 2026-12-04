@@ -15,6 +15,9 @@
 #      kinds the agent's Role can create, a static Pod Security "restricted"
 #      check, no pod pinned away from a declared CPU architecture, every
 #      image a pinned copy in the image registry (scripts/images.tsv).
+#      Also a render with the chart defaults (Pod Security "restricted"), and
+#      a render with --api-versions security.openshift.io/v1 that must set no
+#      runAsUser, runAsGroup or fsGroup (OpenShift's SCC assigns them, FM-2034).
 #      kubeconform -strict when it is installed.
 #   6. The compose package (apps with a compose profile): the archive layout
 #      of the Margo "Compose Component Registry", the compose file rules,
@@ -179,6 +182,26 @@ check_render() {
   echo "  PASS  helm template"
   python3 "$PY" rendered "$WORK/rendered.yaml" "$REPO_ROOT/$dir/app/margo.yaml" \
     "$IMAGES_TSV" "$IMAGE_REGISTRY" "$dir" || return 1
+  # FM-2034: the chart's own defaults (no parameters) must pass Pod Security
+  # "restricted" as well, init containers included.
+  helm template "$comp-check" "$TGZ" -n "$CHECK_NAMESPACE" >"$WORK/rendered-defaults.yaml" 2>"$WORK/template.log" || {
+    sed 's/^/  helm| /' "$WORK/template.log"
+    echo "  FAIL  helm template with the chart defaults failed"
+    return 1
+  }
+  echo "  INFO  chart defaults, Pod Security restricted:"
+  python3 "$PY" pod-security "$WORK/rendered-defaults.yaml" plain || return 1
+  # FM-2034: on OpenShift (API group security.openshift.io/v1) SCC
+  # restricted-v2 assigns runAsUser, runAsGroup and fsGroup and rejects fixed
+  # ones, so the same render must set none of them, at pod or container level.
+  helm template "$comp-check" "$TGZ" -n "$CHECK_NAMESPACE" -f "$VALUES" --api-versions security.openshift.io/v1 \
+    >"$WORK/rendered-openshift.yaml" 2>"$WORK/template.log" || {
+    sed 's/^/  helm| /' "$WORK/template.log"
+    echo "  FAIL  helm template --api-versions security.openshift.io/v1 failed"
+    return 1
+  }
+  echo "  INFO  OpenShift render (--api-versions security.openshift.io/v1):"
+  python3 "$PY" pod-security "$WORK/rendered-openshift.yaml" openshift || return 1
   if command -v kubeconform >/dev/null 2>&1; then
     kubeconform -strict -summary -ignore-missing-schemas "$WORK/rendered.yaml" | sed 's/^/  kubeconform| /'
     [ "${PIPESTATUS[0]}" = 0 ] || {

@@ -22,12 +22,7 @@ spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 1883
-        runAsGroup: 1883
-        fsGroup: 1883
-        seccompProfile:
-          type: RuntimeDefault
+        {{- include "mosquitto.podSecurityContext" . | nindent 8 }}
       {{- if .Values.auth.existingSecret }}
       # mosquitto 2.1 cannot open a Secret volume's symlinked key and warns
       # that it will refuse a password file it does not own. The init

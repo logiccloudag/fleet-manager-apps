@@ -38,3 +38,34 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- printf "%s:%s" .Values.image.repository .Values.image.tag -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Pod securityContext. runAsNonRoot needs a numeric non-root UID:
+- OpenShift (API group security.openshift.io/v1 present): no runAsUser,
+  runAsGroup and fsGroup. The restricted SCC assigns them from the
+  namespace's UID range and rejects fixed IDs. The image must then work with
+  any UID in group 0: it writes only /mosquitto/data (volume) and the memory volume of the password file.
+- Any other cluster: runAsUser and runAsGroup 1883 and fsGroup 1883, as nothing assigns them.
+`openshift` ("auto", "true", "false") overrides the detection. Keys of
+podSecurityContext win over these defaults.
+*/}}
+{{- define "mosquitto.podSecurityContext" -}}
+{{- $mode := "auto" -}}
+{{- if not (kindIs "invalid" .Values.openshift) -}}
+{{- $mode = toString .Values.openshift | lower | default "auto" -}}
+{{- end -}}
+{{- if not (has $mode (list "auto" "true" "false")) -}}
+{{- fail (printf "openshift must be auto, true or false, not %q" $mode) -}}
+{{- end -}}
+{{- $openshift := eq $mode "true" -}}
+{{- if eq $mode "auto" -}}
+{{- $openshift = .Capabilities.APIVersions.Has "security.openshift.io/v1" -}}
+{{- end -}}
+{{- $ctx := dict "runAsNonRoot" true "seccompProfile" (dict "type" "RuntimeDefault") -}}
+{{- if not $openshift -}}
+{{- $_ := set $ctx "runAsUser" 1883 -}}
+{{- $_ := set $ctx "runAsGroup" 1883 -}}
+{{- $_ := set $ctx "fsGroup" 1883 -}}
+{{- end -}}
+{{- toYaml (mergeOverwrite $ctx (deepCopy (.Values.podSecurityContext | default dict))) -}}
+{{- end -}}

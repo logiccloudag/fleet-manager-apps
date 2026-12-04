@@ -14,6 +14,11 @@ Subcommands (each prints one line per finding and exits 1 on any failure):
       The ingest rules of fleet-manager's margo-manifest-parser.service.ts,
       plus the rules of this catalog (one helm profile, at most one compose
       profile, catalog repositories, pins).
+  pod-security <rendered.yaml> <plain|openshift>
+      Pod Security "restricted" for every pod, init containers included.
+      `openshift` is for a render with `--api-versions
+      security.openshift.io/v1` and also fails on any runAsUser, runAsGroup
+      or fsGroup, at pod or container level (FM-2034).
   components <margo.yaml> <type>
       Prints the component names of the profiles of that type.
   values <margo.yaml> <out-dir>
@@ -46,6 +51,8 @@ import sys
 import tarfile
 
 import yaml
+
+import pod_security
 
 # fleet-manager margo-manifest-parser.service.ts
 ID_PATTERN = re.compile(r"^[a-z0-9-]{1,200}$")
@@ -98,12 +105,6 @@ AGENT_CREATABLE_KINDS = {
     "Deployment", "ReplicaSet", "StatefulSet", "DaemonSet", "Job", "CronJob",
     "Ingress", "Role", "RoleBinding",
 }
-# Pod Security "restricted": allowed volume types and capabilities.
-RESTRICTED_VOLUME_TYPES = {
-    "configMap", "csi", "downwardAPI", "emptyDir", "ephemeral",
-    "persistentVolumeClaim", "projected", "secret",
-}
-
 failures = 0
 
 
@@ -721,17 +722,7 @@ def cmd_values(margo_path, out_dir):
 
 # ----------------------------------------------------------------- rendered
 
-def pod_specs(doc):
-    kind = doc.get("kind")
-    spec = doc.get("spec") or {}
-    if kind == "Pod":
-        return [spec]
-    if kind == "CronJob":
-        return [((spec.get("jobTemplate") or {}).get("spec") or {}).get("template", {}).get("spec") or {}]
-    template = spec.get("template")
-    if isinstance(template, dict) and isinstance(template.get("spec"), dict):
-        return [template["spec"]]
-    return []
+pod_specs = pod_security.pod_specs
 
 
 def check_arch(where, pod, archs):
@@ -750,44 +741,7 @@ def check_arch(where, pod, archs):
 
 
 def check_pod(where, pod):
-    problems = []
-    for field in ("hostNetwork", "hostPID", "hostIPC"):
-        if pod.get(field):
-            problems.append(f"{field} is true")
-    psc = pod.get("securityContext") or {}
-    for v in pod.get("volumes") or []:
-        types = [k for k in v if k != "name"]
-        bad = [t for t in types if t not in RESTRICTED_VOLUME_TYPES]
-        if bad:
-            problems.append(f"volume {v.get('name')!r} uses {bad}")
-    containers = (pod.get("initContainers") or []) + (pod.get("containers") or []) + (pod.get("ephemeralContainers") or [])
-    for c in containers:
-        name = c.get("name")
-        sc = c.get("securityContext") or {}
-        for p in c.get("ports") or []:
-            if p.get("hostPort"):
-                problems.append(f"container {name}: hostPort {p['hostPort']}")
-        if sc.get("privileged"):
-            problems.append(f"container {name}: privileged")
-        if sc.get("allowPrivilegeEscalation") is not False:
-            problems.append(f"container {name}: allowPrivilegeEscalation is not false")
-        caps = sc.get("capabilities") or {}
-        if "ALL" not in (caps.get("drop") or []):
-            problems.append(f"container {name}: capabilities.drop does not contain ALL")
-        added = [a for a in caps.get("add") or [] if a != "NET_BIND_SERVICE"]
-        if added:
-            problems.append(f"container {name}: adds capabilities {added}")
-        non_root = sc.get("runAsNonRoot", psc.get("runAsNonRoot"))
-        if non_root is not True:
-            problems.append(f"container {name}: runAsNonRoot is not true")
-        if sc.get("runAsUser", psc.get("runAsUser")) == 0:
-            problems.append(f"container {name}: runAsUser is 0")
-        seccomp = (sc.get("seccompProfile") or psc.get("seccompProfile") or {}).get("type")
-        if seccomp not in ("RuntimeDefault", "Localhost"):
-            problems.append(f"container {name}: seccompProfile is {seccomp!r}, not RuntimeDefault")
-        for field, val in (("runAsNonRoot", sc.get("runAsNonRoot")), ("allowPrivilegeEscalation", sc.get("allowPrivilegeEscalation"))):
-            if isinstance(val, str):
-                problems.append(f"container {name}: {field} is the string {val!r} (the API server rejects it)")
+    problems = pod_security.restricted_problems(pod)
     if problems:
         for p in problems:
             fail(f"{where}: {p}")
@@ -870,6 +824,36 @@ def cmd_rendered(manifest_path, margo_path, images_tsv=None, registry=None, app_
         ok("no cluster-scoped kind")
     if all(d["kind"] in AGENT_CREATABLE_KINDS for d in docs):
         ok("every kind is creatable by the agent's Role")
+
+
+def cmd_pod_security(manifest_path, mode):
+    """Pod Security "restricted" for every pod of a render. Mode `openshift`
+    (a render with --api-versions security.openshift.io/v1) also fails on any
+    runAsUser, runAsGroup or fsGroup (FM-2034)."""
+    if mode not in ("plain", "openshift"):
+        fail(f"unknown mode {mode!r} (plain or openshift)")
+        return
+    with open(manifest_path, encoding="utf-8") as f:
+        docs = [d for d in yaml.safe_load_all(f) if isinstance(d, dict) and d.get("kind")]
+    if not docs:
+        fail("helm template rendered no objects")
+        return
+    pods = 0
+    for d in docs:
+        where = f"{d['kind']}/{(d.get('metadata') or {}).get('name')}"
+        for pod in pod_specs(d):
+            pods += 1
+            problems = pod_security.restricted_problems(pod)
+            if mode == "openshift":
+                problems += pod_security.fixed_id_problems(pod)
+            for p in problems:
+                fail(f"{where}: {p}")
+            if not problems:
+                what = "Pod Security restricted, no fixed runAsUser, runAsGroup or fsGroup" if mode == "openshift" \
+                    else "Pod Security restricted"
+                ok(f"{where}: {what} ({mode} render)")
+    if pods == 0:
+        fail("the render has no pod: nothing was checked")
 
 
 # ------------------------------------------------------------------ compose
@@ -1117,6 +1101,8 @@ def main(argv):
         cmd_values(*args)
     elif cmd == "rendered" and len(args) in (2, 5):
         cmd_rendered(*args)
+    elif cmd == "pod-security" and len(args) == 2:
+        cmd_pod_security(*args)
     elif cmd == "compose" and len(args) == 5:
         cmd_compose(*args)
     else:

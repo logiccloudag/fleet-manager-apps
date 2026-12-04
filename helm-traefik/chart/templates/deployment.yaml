@@ -18,11 +18,7 @@ spec:
       enableServiceLinks: false
       terminationGracePeriodSeconds: 30
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 65532
-        runAsGroup: 65532
-        seccompProfile:
-          type: RuntimeDefault
+        {{- include "traefik.podSecurityContext" . | nindent 8 }}
       containers:
         - name: traefik
           image: {{ include "traefik.image" . | quote }}

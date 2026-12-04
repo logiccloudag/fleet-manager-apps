@@ -1,5 +1,11 @@
 # Release Notes
 
+## 1.4.0
+
+- The chart is now node-red-restricted 0.2.0 (FM-2034), a thin wrapper around the upstream schwarzit node-red 0.40.2 chart (it was the upstream chart itself). On OpenShift (API group `security.openshift.io/v1`) the chart now sets no `runAsUser`, `runAsGroup` and `fsGroup`: the restricted SCC assigns them from the namespace's UID range and rejects fixed IDs (`runAsUser 1000 must be in [1000140000, 1000149999]`). On any other cluster it still uses UID and GID 1000 (fsGroup 1000). The chart value `global.openshift` (`auto`, `true`, `false`) overrides the detection. The upstream chart is patched for this (`chart/patches/0001-openshift-ids.patch`).
+- RBAC objects are now switched off by a typed wrapper value. The parameter that was meant to do it (an empty string) never reached the chart, because the workload manager omits an empty parameter value.
+- The compose package is unchanged.
+
 ## 1.3.0
 
 - Margo PR4 form (deployment profile `key`, `placementConstraints` instead of `deviceConstraints`) for fleet-manager since its PR4 cut-over (FM-2030). The chart and the compose package are unchanged.
