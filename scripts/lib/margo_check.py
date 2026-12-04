@@ -67,12 +67,17 @@ ENV_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 COMPOSE_VARIABLE = re.compile(r"(?<!\$)\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?[-?+])([^}]*))?\}")
 COMPOSE_BARE_VARIABLE = re.compile(r"(?<!\$)\$([A-Za-z_][A-Za-z0-9_]*)")
 PROFILE_TYPES = ("helm", "compose")
-# Margo rc3 (FM-1548, FM-1839): apiVersion "v1", no kind.
-RC3_API_VERSION = "v1"
-RC3_CPU_ARCHITECTURES = ("amd64", "arm64", "arm", "riscv64", "other")
-RC3_SELECTOR_OPERATORS = ("In", "NotIn", "Exists", "DoesNotExist", "Gt", "Lt", "ContainsAll", "ContainsAny")
-MEMORY_PATTERN = re.compile(r"^[0-9]+(Mi|Gi|Ki)$")
-STORAGE_PATTERN = re.compile(r"^[0-9]+(Mi|Gi|Ki|Ti|Pi|Ei)$")
+# Margo PR4 (pre-draft d3869e9, FM-2030): apiVersion "v1", no kind, a profile
+# `key` instead of `type`, `placementConstraints` instead of `deviceConstraints`.
+PR4_API_VERSION = "v1"
+PR4_HELM_KEY = "margo.org/deployment/helm"
+PR4_COMPOSE_KEY = "margo.org/deployment/compose"
+PR4_KEYS = {PR4_HELM_KEY: "helm", PR4_COMPOSE_KEY: "compose"}
+PR4_SELECTOR_OPERATORS = ("In", "NotIn", "Exists", "DoesNotExist", "Gt", "Lt", "GtEq", "LtEq",
+                          "ContainsAll", "ContainsAny")
+CPU_KEY = "margo.org/resource/cpu"
+MEMORY_KEY = "margo.org/resource/memory"
+STORAGE_KEY = "margo.org/resource/storage"
 
 # kubernetes-agent internal/deploy/helm.go clusterScopedKinds
 CLUSTER_SCOPED_KINDS = {
@@ -122,6 +127,26 @@ def profiles_of(doc):
     return profiles if isinstance(profiles, list) else []
 
 
+def profile_type(profile):
+    """"helm" or "compose" from the PR4 profile key; None for any other key."""
+    key = profile.get("key") if isinstance(profile, dict) else None
+    return PR4_KEYS.get(key) if isinstance(key, str) else None
+
+
+def profile_architectures(profile):
+    """The architectures of the cpu ContainsAny itemSelector (/architecture In)."""
+    archs = []
+    for rule_set in profile.get("placementConstraints") or []:
+        for expr in (rule_set.get("matchExpressions") if isinstance(rule_set, dict) else None) or []:
+            if not isinstance(expr, dict) or expr.get("key") != CPU_KEY:
+                continue
+            for item in ((expr.get("itemSelector") or {}).get("matchExpressions")) or []:
+                if (isinstance(item, dict) and item.get("property") == "/architecture"
+                        and item.get("operator") == "In"):
+                    archs += [a for a in item.get("values") or [] if isinstance(a, str)]
+    return archs
+
+
 # --------------------------------------------------------------------- bart
 
 def cmd_bart(output_path, exit_code, margo_path):
@@ -141,7 +166,7 @@ def cmd_bart(output_path, exit_code, margo_path):
             fail(f"bart: '{required}' did not pass")
 
     doc = load_yaml(margo_path)
-    types = {p.get("type") for p in profiles_of(doc)}
+    types = {profile_type(p) for p in profiles_of(doc)}
     helm_only = types == {"helm"}
 
     # Tolerated failure 1: bart always reads compose/compose.yaml, which a
@@ -207,23 +232,48 @@ def schema_subtypes(entry):
 
 
 # TEMPORARY (FM-1839): the pinned bart bundles the Margo rc2 schema. It
-# validates a copy of the rc3 document in the rc2 shape.
+# validates a copy of the PR4 document in the rc2 shape.
 BART_RC2_API_VERSION = "margo/v1alpha1"
+# bart requires cpu.cores in requiredResources. PR4 has no counterpart, so the
+# copy carries this placeholder; no fleet-manager rule reads it.
+BART_PLACEHOLDER_CORES = 0.25
+
+
+def gib_to_mi(value):
+    """A PR4 GiB number as the rc2 Mi string: 0.25 -> "256Mi", 1 -> "1024Mi"."""
+    return f"{int(round(float(value) * 1024))}Mi"
+
+
+def required_resources(profile):
+    """The rc2 requiredResources rebuilt from the PR4 placementConstraints."""
+    resources = {}
+    archs = profile_architectures(profile)
+    if archs:
+        resources["cpu"] = {"cores": BART_PLACEHOLDER_CORES, "architectures": archs}
+    for rule_set in profile.get("placementConstraints") or []:
+        for expr in (rule_set.get("matchExpressions") if isinstance(rule_set, dict) else None) or []:
+            key = expr.get("key") if isinstance(expr, dict) else None
+            values = expr.get("values") if isinstance(expr, dict) else None
+            if key in (MEMORY_KEY, STORAGE_KEY) and expr.get("operator") == "GtEq" and values:
+                resources["memory" if key == MEMORY_KEY else "storage"] = gib_to_mi(values[0])
+    return resources
 
 
 def to_rc2_shape(doc):
-    """Rewrites an rc3 ApplicationDescription in place into the rc2 shape that
-    bart's bundled schema expects: kind, the rc2 apiVersion and
-    requiredResources (from deviceConstraints.capacityRequirements). The
-    eligibilityRules have no rc2 form and are dropped; fleet-manager rules
-    check them."""
+    """Rewrites a PR4 ApplicationDescription in place into the rc2 shape that
+    bart's bundled schema expects: kind, the rc2 apiVersion, `type` from the
+    profile key and requiredResources rebuilt from placementConstraints."""
     doc["apiVersion"] = BART_RC2_API_VERSION
     doc["kind"] = "ApplicationDescription"
     for profile in profiles_of(doc):
-        constraints = profile.pop("deviceConstraints", None)
-        capacity = constraints.get("capacityRequirements") if isinstance(constraints, dict) else None
-        if capacity:
-            profile["requiredResources"] = capacity
+        ptype = profile_type(profile)
+        resources = required_resources(profile)
+        profile.pop("key", None)
+        profile.pop("placementConstraints", None)
+        if ptype:
+            profile["type"] = ptype
+        if resources:
+            profile["requiredResources"] = resources
 
 
 def cmd_schema_rules(margo_path, out_path):
@@ -263,8 +313,8 @@ def cmd_schema_rules(margo_path, out_path):
     to_rc2_shape(doc)
     with open(out_path, "w", encoding="utf-8") as f:
         yaml.safe_dump(doc, f, sort_keys=False, allow_unicode=True)
-    print("  INFO  bart validates an rc2-shaped copy (kind, rc2 apiVersion, requiredResources); "
-          "temporary until bart bundles the rc3 schema (FM-1839)")
+    print("  INFO  bart validates an rc2-shaped copy (kind, rc2 apiVersion, type from the key, "
+          "requiredResources from placementConstraints); temporary until bart bundles the PR4 schema (FM-1839)")
     if stripped:
         print(f"  INFO  bart validates a copy without the rules of {stripped} schema entr"
               f"{'y' if stripped == 1 else 'ies'} (its bundled schema lacks the subtypes)")
@@ -273,62 +323,90 @@ def cmd_schema_rules(margo_path, out_path):
 # ------------------------------------------------------------ fleet-manager
 
 def check_profile_constraints(profile, path):
-    """rc3 deviceConstraints of one profile (checkDeviceConstraints of
-    libs/common, FM-1548). requiredResources is the rc2 vocabulary."""
-    if "requiredResources" in profile:
-        fail(f"{path}.requiredResources is the Margo rc2 vocabulary; rc3 uses deviceConstraints")
-    if "deviceConstraints" not in profile:
+    """PR4 profile fields of one profile. Mirrors the rejections of
+    parsePr4DeploymentProfiles and checkPlacementConstraints
+    (libs/common/src/lib/margo-pr4, FM-1998)."""
+    if "type" in profile:
+        fail(f"{path}.type is the Margo rc3 vocabulary; a PR4 document declares the deployment "
+             "technology in \"key\"")
+    rc3 = [f for f in ("deviceConstraints", "capacityRequirements", "eligibilityRules", "requiredResources")
+           if f in profile]
+    for field in rc3:
+        fail(f"{path}.{field} is the Margo rc3 vocabulary; a PR4 document uses placementConstraints")
+    if "placementConstraints" not in profile:
         return
-    violations = []
-    constraints = profile["deviceConstraints"]
-    if not isinstance(constraints, dict):
-        violations.append(("", "must be an object"))
-    else:
-        if "capacityRequirements" in constraints:
-            check_capacity(constraints["capacityRequirements"], "capacityRequirements", violations)
-        rules = constraints.get("eligibilityRules")
-        if "eligibilityRules" in constraints:
-            if not isinstance(rules, list):
-                violations.append(("eligibilityRules", "must be a list"))
-            else:
-                for i, rule in enumerate(rules):
-                    rpath = f"eligibilityRules[{i}]"
-                    if not isinstance(rule, dict):
-                        violations.append((rpath, "must be an object"))
-                        continue
-                    if "propertySelector" not in rule and "labelSelector" not in rule:
-                        violations.append((rpath, "needs a propertySelector or a labelSelector"))
-                    for kind in ("propertySelector", "labelSelector"):
-                        if kind in rule:
-                            check_selector(rule[kind], f"{rpath}.{kind}", kind == "propertySelector", violations)
+    violations = check_placement_constraints(profile["placementConstraints"])
     if not violations:
-        ok(f"{path}.deviceConstraints valid")
+        ok(f"{path}.placementConstraints valid")
     for vpath, message in violations:
-        fail(f"{path}.deviceConstraints{'.' + vpath if vpath else ''} {message}")
+        fail(f"{path}.placementConstraints{vpath} {message}")
 
 
-def check_capacity(value, path, out):
-    if not isinstance(value, dict):
-        out.append((path, "must be an object"))
+OPERATORS_REQUIRING_PROPERTY = {"In", "NotIn", "Gt", "GtEq", "Lt", "LtEq", "ContainsAll", "ContainsAny"}
+OPERATORS_NEEDING_ITEM_SELECTOR = {"ContainsAll", "ContainsAny"}
+OPERATORS_WITHOUT_VALUES = {"Exists", "DoesNotExist", "ContainsAll", "ContainsAny"}
+NUMERIC_OPERATORS = {"Gt", "GtEq", "Lt", "LtEq"}
+
+
+def _is_number(value):
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, (int, float)):
+        return value == value and value not in (float("inf"), float("-inf"))
+    if isinstance(value, str) and value.strip():
+        try:
+            float(value)
+            return True
+        except ValueError:
+            return False
+    return False
+
+
+def _json_pointer(value):
+    """RFC 6901: empty, or starts with / and ~ is followed only by 0 or 1."""
+    return value == "" or (value.startswith("/") and not re.search(r"~(?![01])", value))
+
+
+def _check_pointer(value, path, out):
+    if not isinstance(value, str):
+        out.append((path, "must be a string (RFC 6901 JSON Pointer)"))
+    elif not _json_pointer(value):
+        out.append((path, "must be an RFC 6901 JSON Pointer, e.g. /cpus"))
+
+
+def _check_values(operator, values, path, out):
+    if operator in OPERATORS_WITHOUT_VALUES:
+        if values is not None:
+            out.append((path, f"must be omitted for operator {operator}"))
         return
-    if "cpu" in value:
-        cpu = value["cpu"]
-        if not isinstance(cpu, dict):
-            out.append((f"{path}.cpu", "must be an object"))
-        else:
-            cores = cpu.get("cores")
-            if isinstance(cores, bool) or not isinstance(cores, (int, float)):
-                out.append((f"{path}.cpu.cores", "is required and must be a number"))
-            if "architectures" in cpu:
-                archs = cpu["architectures"]
-                if not isinstance(archs, list) or not all(a in RC3_CPU_ARCHITECTURES for a in archs):
-                    out.append((f"{path}.cpu.architectures", f"must be a list of {', '.join(RC3_CPU_ARCHITECTURES)}"))
-    for key, pattern in (("memory", MEMORY_PATTERN), ("storage", STORAGE_PATTERN)):
-        if key in value and (not isinstance(value[key], str) or not pattern.match(value[key])):
-            out.append((f"{path}.{key}", f"must match {pattern.pattern}"))
+    if values is None:
+        out.append((path, f"is required for operator {operator}"))
+        return
+    if not isinstance(values, list):
+        out.append((path, "must be a list"))
+        return
+    if operator in NUMERIC_OPERATORS:
+        if len(values) != 1 or not _is_number(values[0]):
+            out.append((path, f"must hold exactly one number for operator {operator}"))
+        return
+    if not values:
+        out.append((path, f"must contain one or more values for operator {operator}"))
+        return
+    def kind(v):
+        if isinstance(v, bool):
+            return "boolean"
+        if isinstance(v, (int, float)):
+            return "number" if _is_number(v) else None
+        return "string" if isinstance(v, str) else None
+
+    kinds = {kind(v) for v in values}
+    if None in kinds or len(kinds) > 1:
+        out.append((path, "must be strings or numbers of one type, or one boolean"))
+    elif isinstance(values[0], bool) and len(values) != 1:
+        out.append((path, "must hold exactly one value when it is a boolean"))
 
 
-def check_selector(value, path, json_pointer_keys, out):
+def _check_item_selector(value, path, require_expressions, out):
     if not isinstance(value, dict):
         out.append((path, "must be an object"))
         return
@@ -336,30 +414,68 @@ def check_selector(value, path, json_pointer_keys, out):
     if not isinstance(expressions, list):
         out.append((f"{path}.matchExpressions", "is required and must be a list"))
         return
+    if require_expressions and not expressions:
+        out.append((f"{path}.matchExpressions", "must contain one or more expressions"))
     for i, expr in enumerate(expressions):
         at = f"{path}.matchExpressions[{i}]"
         if not isinstance(expr, dict):
             out.append((at, "must be an object"))
             continue
-        key = expr.get("key")
-        if not isinstance(key, str) or not key:
-            out.append((f"{at}.key", "is required and must be a string"))
-        elif json_pointer_keys and not key.startswith("/"):
-            out.append((f"{at}.key", "must be a JSON Pointer (RFC 6901), e.g. /cpus"))
-        operator = expr.get("operator")
-        if operator not in RC3_SELECTOR_OPERATORS:
-            out.append((f"{at}.operator", f"must be one of {', '.join(RC3_SELECTOR_OPERATORS)}"))
-            continue
-        values = expr.get("values")
-        if values is not None and not isinstance(values, list):
+        if "property" not in expr:
+            out.append((f"{at}.property", "is required"))
+        else:
+            _check_pointer(expr["property"], f"{at}.property", out)
+        if expr.get("operator") not in PR4_SELECTOR_OPERATORS:
+            out.append((f"{at}.operator", f"is required and must be one of {', '.join(PR4_SELECTOR_OPERATORS)}"))
+        if expr.get("values") is not None and not isinstance(expr["values"], list):
             out.append((f"{at}.values", "must be a list"))
-        if operator in ("In", "NotIn", "Gt", "Lt") and not isinstance(values, list):
-            out.append((f"{at}.values", f"is required for operator {operator}"))
-        item_selector = expr.get("itemSelector")
-        if operator in ("ContainsAll", "ContainsAny") and item_selector is None:
+
+
+def _check_match_expression(expr, at, out):
+    if not isinstance(expr, dict):
+        out.append((at, "must be an object"))
+        return
+    key = expr.get("key")
+    if not isinstance(key, str) or not key:
+        out.append((f"{at}.key", "is required and must be a non-empty string"))
+    operator = expr.get("operator")
+    if operator not in PR4_SELECTOR_OPERATORS:
+        out.append((f"{at}.operator", f"is required and must be one of {', '.join(PR4_SELECTOR_OPERATORS)}"))
+        if "property" in expr:
+            _check_pointer(expr["property"], f"{at}.property", out)
+        return
+    if "property" not in expr:
+        if operator in OPERATORS_REQUIRING_PROPERTY:
+            out.append((f"{at}.property", f"is required for operator {operator}"))
+    else:
+        _check_pointer(expr["property"], f"{at}.property", out)
+    _check_values(operator, expr.get("values"), f"{at}.values", out)
+    if "itemSelector" not in expr:
+        if operator in OPERATORS_NEEDING_ITEM_SELECTOR:
             out.append((f"{at}.itemSelector", f"is required for operator {operator}"))
-        if item_selector is not None:
-            check_selector(item_selector, f"{at}.itemSelector", True, out)
+    else:
+        _check_item_selector(expr["itemSelector"], f"{at}.itemSelector",
+                             operator in OPERATORS_NEEDING_ITEM_SELECTOR, out)
+
+
+def check_placement_constraints(value):
+    """checkPlacementConstraints of libs/common (FM-1998): the structural rules
+    of a PR4 placementConstraints value. Returns (path, message) tuples."""
+    if not isinstance(value, list):
+        return [("", "must be a list of rule sets")]
+    out = []
+    for i, rule_set in enumerate(value):
+        path = f"[{i}]"
+        if not isinstance(rule_set, dict):
+            out.append((path, "must be an object"))
+            continue
+        expressions = rule_set.get("matchExpressions")
+        if not isinstance(expressions, list):
+            out.append((f"{path}.matchExpressions", "is required and must be a list"))
+            continue
+        for j, expr in enumerate(expressions):
+            _check_match_expression(expr, f"{path}.matchExpressions[{j}]", out)
+    return out
 
 
 def cmd_fleet_manager(margo_path, app_dir, chart, version, registry, compose_registry):
@@ -368,16 +484,16 @@ def cmd_fleet_manager(margo_path, app_dir, chart, version, registry, compose_reg
         fail("margo.yaml is not a YAML mapping")
         return
 
-    # Header (validateHeader): only a Margo rc3 document is accepted.
+    # Header (validateHeader): only a Margo PR4 document is accepted.
     if "kind" in doc:
-        fail(f"kind must be absent: a Margo rc3 ApplicationDescription has no kind (got {doc.get('kind')!r}; "
+        fail(f"kind must be absent: a Margo PR4 ApplicationDescription has no kind (got {doc.get('kind')!r}; "
              "kind: ApplicationDescription is rc2 and is rejected with RC2_NOT_SUPPORTED)")
     else:
-        ok("no kind (Margo rc3)")
-    if doc.get("apiVersion") == RC3_API_VERSION:
-        ok(f"apiVersion is {RC3_API_VERSION}")
+        ok("no kind (Margo PR4)")
+    if doc.get("apiVersion") == PR4_API_VERSION:
+        ok(f"apiVersion is {PR4_API_VERSION}")
     else:
-        fail(f"apiVersion must be {RC3_API_VERSION!r} (got {doc.get('apiVersion')!r})")
+        fail(f"apiVersion must be {PR4_API_VERSION!r} (got {doc.get('apiVersion')!r})")
     app_id = doc.get("id")
     if isinstance(app_id, str) and ID_PATTERN.match(app_id):
         ok(f"top-level id {app_id!r} matches ^[a-z0-9-]{{1,200}}$")
@@ -417,7 +533,7 @@ def cmd_fleet_manager(margo_path, app_dir, chart, version, registry, compose_reg
     seen_ids = set()
     expected_repository = f"{registry.rstrip('/')}/{chart}"
     expected_compose_repository = f"{compose_registry.rstrip('/')}/{doc.get('id')}"
-    types = [p.get("type") for p in profiles]
+    types = [profile_type(p) for p in profiles]
     if types.count("helm") != 1:
         fail(f"expected exactly one helm profile, got {types.count('helm')}")
     if types.count("compose") > 1:
@@ -425,11 +541,11 @@ def cmd_fleet_manager(margo_path, app_dir, chart, version, registry, compose_reg
     component_types = {}
     for i, profile in enumerate(profiles):
         path = f"deploymentProfiles[{i}]"
-        ptype = profile.get("type")
+        ptype = profile_type(profile)
         if ptype not in PROFILE_TYPES:
-            fail(f"{path}.type must be 'helm' or 'compose' (got {ptype!r}; 'helm.v3' is rejected)")
+            fail(f"{path}.key must be {PR4_HELM_KEY!r} or {PR4_COMPOSE_KEY!r} (got {profile.get('key')!r})")
         else:
-            ok(f"{path}.type is {ptype}")
+            ok(f"{path}.key is {profile['key']}")
         pid = profile.get("id")
         if not pid or pid in seen_ids:
             fail(f"{path}.id must be present and unique (got {pid!r})")
@@ -582,7 +698,7 @@ def resolve(doc):
 
 
 def components_of(doc, ptype):
-    return [c["name"] for p in profiles_of(doc) if p.get("type") == ptype for c in p.get("components") or []]
+    return [c["name"] for p in profiles_of(doc) if profile_type(p) == ptype for c in p.get("components") or []]
 
 
 def cmd_components(margo_path, ptype):
@@ -726,7 +842,7 @@ def check_compose_images(where, images, refs, registry):
 def cmd_rendered(manifest_path, margo_path, images_tsv=None, registry=None, app_dir_name=None):
     archs = []
     for profile in profiles_of(load_yaml(margo_path)):
-        archs += ((((profile.get("deviceConstraints") or {}).get("capacityRequirements") or {}).get("cpu") or {}).get("architectures") or [])
+        archs += profile_architectures(profile)
     with open(manifest_path, encoding="utf-8") as f:
         docs = [d for d in yaml.safe_load_all(f) if isinstance(d, dict) and d.get("kind")]
     if not docs:
@@ -909,7 +1025,7 @@ def compose_rules(compose, refs, registry, targets):
 
 def cmd_compose(margo_path, app_dir, images_tsv, registry, out_dir):
     doc = load_yaml(margo_path)
-    comps = [(p, c) for p in profiles_of(doc) if p.get("type") == "compose" for c in p.get("components") or []]
+    comps = [(p, c) for p in profiles_of(doc) if profile_type(p) == "compose" for c in p.get("components") or []]
     if not comps:
         return
     if len(comps) != 1:

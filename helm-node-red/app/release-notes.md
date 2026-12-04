@@ -1,5 +1,10 @@
 # Release Notes
 
+## 1.3.0
+
+- Margo PR4 form (deployment profile `key`, `placementConstraints` instead of `deviceConstraints`) for fleet-manager since its PR4 cut-over (FM-2030). The chart and the compose package are unchanged.
+- The CPU core request of the rc3 constraints is dropped: PR4 placement constraints have no counterpart for fractional cores. The architectures, memory and storage values stay.
+
 ## 1.2.2
 
 - Compose package 1.0.1: the image is referenced by tag only (`ghcr.io/logiccloudag/margo-images/node-red:4.1.2`), without `@sha256:` digest. The FLECS device agent rejected the `tag@digest` form with Docker error 400 "invalid reference format", which also aborted the other deployments on the device. The image and its digest are unchanged; the tag is immutable in `ghcr.io/logiccloudag/margo-images`.

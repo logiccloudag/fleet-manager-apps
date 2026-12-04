@@ -1,16 +1,22 @@
 # fleet-manager-apps
 
 A catalog of Margo applications for fleet-manager. Each app is a Margo
-Margo rc3 `ApplicationDescription` (`apiVersion: v1`) with a Helm profile, which devices running the
+Margo PR4 `ApplicationDescription` (`apiVersion: v1`) with a Helm profile, which devices running the
 [kubernetes-agent](https://logiccloud.youtrack.cloud/projects/KA) install.
 Grafana, InfluxDB, Mosquitto, Node-RED and Telegraf also have a compose profile for
 devices that run Docker Compose (see "Compose profile").
 
 fleet-manager reads this repository as a **Git registry**: in the UI open
 `/<tenant>/repositories/git-registries` (NBI `POST /api/v1/registries/git`).
-The sync imports every `*.yaml` file that is a Margo rc3 `ApplicationDescription`:
-`apiVersion: v1`, no `kind`, with `deploymentProfiles`. fleet-manager rejects
-an rc2 file (`kind: ApplicationDescription`) with `RC2_NOT_SUPPORTED`.
+The sync imports every `*.yaml` file that is a Margo PR4 `ApplicationDescription`:
+`apiVersion: v1`, no `kind`, with `deploymentProfiles`. Each profile has a
+`key` (`margo.org/deployment/helm` or `margo.org/deployment/compose`) and
+`placementConstraints`. fleet-manager rejects an rc2 file
+(`kind: ApplicationDescription`) with `RC2_NOT_SUPPORTED`, and a profile with
+the rc3 fields `type` or `deviceConstraints`.
+A fleet-manager that still runs Margo rc3 (staging and production until they
+are promoted) cannot sync these versions. Only the PR4 fleet-manager (dev
+first, FM-2002) reads this catalog.
 The file name does not matter. fleet-manager never pulls a chart or a
 compose package: the device pulls it from the OCI reference in the
 description.
@@ -371,8 +377,8 @@ constraints 1 to 7; `--cluster` also exercises 8 on the test cluster.
    inside that namespace.
 7. **Storage and scheduling.** PVCs use the cluster's default StorageClass.
    Each volume size is a parameter. No pod may be pinned away from an
-   architecture listed in `deviceConstraints.capacityRequirements.cpu.architectures` (amd64 and
-   arm64 here).
+   architecture listed in the cpu `ContainsAny` `itemSelector` of
+   `placementConstraints` (`/architecture` `In`; amd64 and arm64 here).
 8. **Images.** The device must be able to pull the images. They are public
    copies on `ghcr.io/logiccloudag/margo-images`, pulled by digest, so no
    `docker.io` mirror and no credentials are needed.
@@ -450,13 +456,15 @@ on any failure. The stages for each app are:
    checks still run.
 
    Temporary (FM-1839): the pinned bart bundles the Margo rc2 schema, not
-   rc3. The same copy is therefore also rewritten into the rc2 shape: it
+   PR4. The same copy is therefore also rewritten into the rc2 shape: it
    gets `kind: ApplicationDescription`, the rc2 `apiVersion`
-   `margo/v1alpha1` and `requiredResources` (from
-   `deviceConstraints.capacityRequirements`). bart's icon, release-notes
-   and architecture checks still run. The rc3 document itself is checked
+   `margo/v1alpha1`, `type` (from the profile `key`) and `requiredResources`
+   (rebuilt from `placementConstraints`: architectures, and memory and
+   storage as Mi strings; bart needs `cpu.cores`, so the copy carries a
+   placeholder of 0.25). bart's icon, release-notes
+   and architecture checks still run. The PR4 document itself is checked
    by the "fleet-manager rules" stage. Remove the rewrite when a mirrored
-   bart supports rc3. To see bart's own output on the rc3 file (its schema
+   bart supports PR4. To see bart's own output on the PR4 file (its schema
    check fails there by design):
 
    ```sh
@@ -467,9 +475,10 @@ on any failure. The stages for each app are:
    `margo-manifest-parser.service.ts`:
    - `apiVersion: v1`, no `kind`, top-level `id`, `metadata.name`, `version`
      and `catalog`;
-   - `deviceConstraints` (capacity patterns, selector operators, JSON Pointer
-     keys); `requiredResources` is an error;
-   - profile `type: helm` or `compose`, `oci://` repository, SemVer
+   - `placementConstraints` (`checkPlacementConstraints`: operators, `values`
+     rules, JSON Pointer properties, `itemSelector`); `type`,
+     `deviceConstraints` and `requiredResources` are errors;
+   - profile `key: margo.org/deployment/helm` or `.../compose`, `oci://` repository, SemVer
      revision;
    - parameter keys, and parameters with targets.
 
@@ -710,3 +719,35 @@ scripts/publish-compose.sh --dry-run && scripts/publish-compose.sh
 For a local test registry, `crane registry serve --address 127.0.0.1:5001`
 works with `IMAGE_REGISTRY`, `MIRROR_REGISTRY` and `COMPOSE_REGISTRY` set to
 it, plus `CRANE_INSECURE=1`, `MIRROR_PLAIN_HTTP=1` and `ORAS_PLAIN_HTTP=1`.
+
+## Placement constraints (Margo PR4)
+
+Every profile declares what a device needs, in `placementConstraints`:
+
+```yaml
+placementConstraints:
+  - matchExpressions:
+      - key: margo.org/resource/cpu
+        property: /cpus
+        operator: ContainsAny
+        itemSelector:
+          matchExpressions:
+            - property: /architecture
+              operator: In
+              values: [amd64, arm64]
+      - key: margo.org/resource/memory
+        property: /available
+        operator: GtEq
+        values: [0.25]
+      - key: margo.org/resource/storage
+        property: /available
+        operator: GtEq
+        values: [0.0625]
+```
+
+Devices report memory and storage `available` in GiB. Convert a Kubernetes
+quantity: `256Mi` is `0.25`, `64Mi` is `0.0625`, `1Gi` is `1`. The rc3 CPU
+core request is dropped: PR4 has no counterpart for fractional cores in the
+constraint set of fleet-manager. Changing only this form needs a new
+`metadata.version` (fleet-manager needs a republish), not a new chart or
+compose revision.

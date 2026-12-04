@@ -9,51 +9,135 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lib"))
 import margo_check  # noqa: E402
 
 
-def violations(constraints):
+CPU = {"key": "margo.org/resource/cpu", "property": "/cpus", "operator": "ContainsAny",
+       "itemSelector": {"matchExpressions": [
+           {"property": "/architecture", "operator": "In", "values": ["amd64", "arm64"]}]}}
+MEMORY = {"key": "margo.org/resource/memory", "property": "/available", "operator": "GtEq", "values": [0.25]}
+STORAGE = {"key": "margo.org/resource/storage", "property": "/available", "operator": "GtEq", "values": [0.0625]}
+
+
+def constraints(*expressions):
+    return [{"matchExpressions": [dict(e) for e in expressions]}]
+
+
+def failures_of(profile):
     before = margo_check.failures
-    margo_check.check_profile_constraints({"deviceConstraints": constraints}, "p")
+    margo_check.check_profile_constraints(profile, "p")
     return margo_check.failures - before
 
 
-class DeviceConstraintsTest(unittest.TestCase):
-    def test_valid_capacity(self):
-        cap = {"capacityRequirements": {"cpu": {"cores": 0.5, "architectures": ["amd64"]},
-                                        "memory": "512Mi", "storage": "5Gi"}}
-        self.assertEqual(violations(cap), 0)
+def violations(value):
+    return failures_of({"key": margo_check.PR4_HELM_KEY, "placementConstraints": value})
 
-    def test_memory_pattern(self):
-        self.assertEqual(violations({"capacityRequirements": {"memory": "1Ti"}}), 1)
 
-    def test_unknown_architecture(self):
-        self.assertEqual(violations({"capacityRequirements": {"cpu": {"cores": 1, "architectures": ["x86"]}}}), 1)
+def expression_violations(**overrides):
+    expr = {"key": "k", "property": "/x", "operator": "GtEq", "values": [1]}
+    expr.update(overrides)
+    return [v for v in margo_check.check_placement_constraints(constraints(expr))]
 
-    def test_in_needs_values(self):
-        rule = {"propertySelector": {"matchExpressions": [{"key": "/cpus", "operator": "In"}]}}
-        self.assertEqual(violations({"eligibilityRules": [rule]}), 1)
 
-    def test_property_key_must_be_json_pointer(self):
-        rule = {"propertySelector": {"matchExpressions": [{"key": "cpus", "operator": "Exists"}]}}
-        self.assertEqual(violations({"eligibilityRules": [rule]}), 1)
+class PlacementConstraintsTest(unittest.TestCase):
+    def test_valid(self):
+        self.assertEqual(violations(constraints(CPU, MEMORY, STORAGE)), 0)
 
-    def test_contains_all_needs_item_selector(self):
-        rule = {"labelSelector": {"matchExpressions": [{"key": "k", "operator": "ContainsAll"}]}}
-        self.assertEqual(violations({"eligibilityRules": [rule]}), 1)
+    def test_type_profile_is_rejected(self):
+        self.assertEqual(failures_of({"type": "helm"}), 1)
 
-    def test_required_resources_is_rc2(self):
-        before = margo_check.failures
-        margo_check.check_profile_constraints({"requiredResources": {}}, "p")
-        self.assertEqual(margo_check.failures - before, 1)
+    def test_device_constraints_profile_is_rejected(self):
+        profile = {"key": margo_check.PR4_HELM_KEY, "deviceConstraints": {"capacityRequirements": {"memory": "1Gi"}}}
+        self.assertEqual(failures_of(profile), 1)
+
+    def test_required_resources_is_rejected(self):
+        self.assertEqual(failures_of({"key": margo_check.PR4_HELM_KEY, "requiredResources": {}}), 1)
+
+    def test_not_a_list(self):
+        self.assertEqual(violations({"matchExpressions": []}), 1)
+
+    def test_rule_set_needs_match_expressions(self):
+        self.assertEqual(violations([{}]), 1)
+
+    def test_key_is_required(self):
+        self.assertEqual(len(expression_violations(key="")), 1)
+
+    def test_operator_must_be_known(self):
+        self.assertEqual(len(expression_violations(operator="Equals")), 1)
+
+    def test_property_is_required_for_gteq(self):
+        expr = {"key": "k", "operator": "GtEq", "values": [1]}
+        self.assertEqual(len(margo_check.check_placement_constraints(constraints(expr))), 1)
+
+    def test_property_must_be_json_pointer(self):
+        self.assertEqual(len(expression_violations(property="available")), 1)
+        self.assertEqual(len(expression_violations(property="/a~2")), 1)
+
+    def test_values_are_required(self):
+        expr = {"key": "k", "property": "/x", "operator": "In"}
+        self.assertEqual(len(margo_check.check_placement_constraints(constraints(expr))), 1)
+
+    def test_values_must_be_omitted_for_exists(self):
+        self.assertEqual(len(expression_violations(operator="Exists", values=[1])), 1)
+
+    def test_numeric_operator_needs_one_number(self):
+        self.assertEqual(len(expression_violations(values=[1, 2])), 1)
+        self.assertEqual(len(expression_violations(values=["big"])), 1)
+
+    def test_in_needs_values_of_one_type(self):
+        self.assertEqual(len(expression_violations(operator="In", values=[])), 1)
+        self.assertEqual(len(expression_violations(operator="In", values=["a", 1])), 1)
+        self.assertEqual(len(expression_violations(operator="In", values=[True, False])), 1)
+        self.assertEqual(len(expression_violations(operator="In", values=["a", "b"])), 0)
+
+    def test_contains_any_needs_item_selector(self):
+        expr = {"key": "k", "property": "/x", "operator": "ContainsAny"}
+        self.assertEqual(len(margo_check.check_placement_constraints(constraints(expr))), 1)
+
+    def test_contains_any_forbids_values(self):
+        expr = dict(CPU, values=["a"])
+        self.assertEqual(len(margo_check.check_placement_constraints(constraints(expr))), 1)
+
+    def test_item_selector_rules(self):
+        bad = dict(CPU, itemSelector={"matchExpressions": []})
+        self.assertEqual(len(margo_check.check_placement_constraints(constraints(bad))), 1)
+        bad = dict(CPU, itemSelector={"matchExpressions": [{"operator": "In"}]})
+        self.assertEqual(len(margo_check.check_placement_constraints(constraints(bad))), 1)
+        bad = dict(CPU, itemSelector={"matchExpressions": [{"property": "/a", "operator": "Nope"}]})
+        self.assertEqual(len(margo_check.check_placement_constraints(constraints(bad))), 1)
+
+
+class ProfileTypeTest(unittest.TestCase):
+    def test_from_key(self):
+        self.assertEqual(margo_check.profile_type({"key": "margo.org/deployment/helm"}), "helm")
+        self.assertEqual(margo_check.profile_type({"key": "margo.org/deployment/compose"}), "compose")
+        self.assertIsNone(margo_check.profile_type({"type": "helm"}))
+        self.assertIsNone(margo_check.profile_type({"key": "vendor/x"}))
+
+    def test_architectures_come_from_the_cpu_item_selector(self):
+        profile = {"placementConstraints": constraints(CPU, MEMORY)}
+        self.assertEqual(margo_check.profile_architectures(profile), ["amd64", "arm64"])
+        self.assertEqual(margo_check.profile_architectures({}), [])
+
+    def test_components_of_uses_the_key(self):
+        doc = {"deploymentProfiles": [
+            {"key": margo_check.PR4_HELM_KEY, "components": [{"name": "a"}]},
+            {"key": margo_check.PR4_COMPOSE_KEY, "components": [{"name": "b"}]}]}
+        self.assertEqual(margo_check.components_of(doc, "compose"), ["b"])
 
 
 class Rc2ShapeTest(unittest.TestCase):
     def test_copy_for_bart(self):
         doc = {"apiVersion": "v1", "deploymentProfiles": [
-            {"type": "helm", "deviceConstraints": {"capacityRequirements": {"memory": "1Gi"}}}]}
+            {"key": margo_check.PR4_HELM_KEY, "placementConstraints": constraints(
+                CPU, MEMORY, dict(STORAGE, values=[1]))}]}
         margo_check.to_rc2_shape(doc)
+        profile = doc["deploymentProfiles"][0]
         self.assertEqual(doc["kind"], "ApplicationDescription")
         self.assertEqual(doc["apiVersion"], "margo/v1alpha1")
-        self.assertEqual(doc["deploymentProfiles"][0]["requiredResources"], {"memory": "1Gi"})
-        self.assertNotIn("deviceConstraints", doc["deploymentProfiles"][0])
+        self.assertEqual(profile["type"], "helm")
+        self.assertEqual(profile["requiredResources"], {
+            "cpu": {"cores": margo_check.BART_PLACEHOLDER_CORES, "architectures": ["amd64", "arm64"]},
+            "memory": "256Mi", "storage": "1024Mi"})
+        self.assertNotIn("placementConstraints", profile)
+        self.assertNotIn("key", profile)
 
 
 if __name__ == "__main__":

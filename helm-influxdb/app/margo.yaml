@@ -2,7 +2,7 @@ apiVersion: v1
 id: influxdb
 metadata:
   name: InfluxDB 2
-  version: "1.4.1"
+  version: "1.5.0"
   description: >-
     InfluxDB 2.9 time series database with its web UI and HTTP API on one
     port. Installed from influxdb2-restricted, a thin logiccloud wrapper
@@ -23,8 +23,11 @@ metadata:
         - database
         - time-series
         - monitoring
+# Placement (Margo PR4): memory and storage are in GiB, as devices report
+# `available`. The rc3 CPU core request has no PR4 counterpart in the
+# constraint set of fleet-manager and is dropped; only the architectures stay.
 deploymentProfiles:
-  - type: helm
+  - key: margo.org/deployment/helm
     id: kubernetes
     components:
       - name: influxdb
@@ -35,16 +38,25 @@ deploymentProfiles:
           revision: "0.6.0"
           wait: true
           timeout: "10m0s"
-    deviceConstraints:
-      capacityRequirements:
-        cpu:
-          cores: 0.5
-          architectures:
-            - amd64
-            - arm64
-        memory: 1Gi
-        storage: 8Gi
-  - type: compose
+    placementConstraints:
+      - matchExpressions:
+          - key: margo.org/resource/cpu
+            property: /cpus
+            operator: ContainsAny
+            itemSelector:
+              matchExpressions:
+                - property: /architecture
+                  operator: In
+                  values: [amd64, arm64]
+          - key: margo.org/resource/memory
+            property: /available
+            operator: GtEq
+            values: [1]
+          - key: margo.org/resource/storage
+            property: /available
+            operator: GtEq
+            values: [8]
+  - key: margo.org/deployment/compose
     id: compose
     components:
       - name: influxdb-compose
@@ -55,15 +67,24 @@ deploymentProfiles:
           revision: "1.2.0"
           wait: true
           timeout: "10m0s"
-    deviceConstraints:
-      capacityRequirements:
-        cpu:
-          cores: 0.5
-          architectures:
-            - amd64
-            - arm64
-        memory: 1Gi
-        storage: 8Gi
+    placementConstraints:
+      - matchExpressions:
+          - key: margo.org/resource/cpu
+            property: /cpus
+            operator: ContainsAny
+            itemSelector:
+              matchExpressions:
+                - property: /architecture
+                  operator: In
+                  values: [amd64, arm64]
+          - key: margo.org/resource/memory
+            property: /available
+            operator: GtEq
+            values: [1]
+          - key: margo.org/resource/storage
+            property: /available
+            operator: GtEq
+            values: [8]
 # Every parameter reaches the kubernetes-agent as a string and is set like
 # `helm --set-string` at the dot path in `pointer`. The typed Pod Security
 # settings (non-root UID 1000, seccomp RuntimeDefault, no privilege

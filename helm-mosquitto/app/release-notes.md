@@ -1,5 +1,10 @@
 # Release Notes
 
+## 2.3.0
+
+- Margo PR4 form (deployment profile `key`, `placementConstraints` instead of `deviceConstraints`) for fleet-manager since its PR4 cut-over (FM-2030). The chart and the compose package are unchanged.
+- The CPU core request of the rc3 constraints is dropped: PR4 placement constraints have no counterpart for fractional cores. The architectures, memory and storage values stay.
+
 ## 2.2.3
 
 - Image: `ghcr.io/logiccloudag/margo-images/eclipse-mosquitto:2.1.4-alpine`, a copy of `docker.io/library/eclipse-mosquitto:2.1.4-alpine` (2.1.2-alpine before).

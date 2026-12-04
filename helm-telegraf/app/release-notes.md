@@ -1,5 +1,10 @@
 # Release Notes
 
+## 1.3.0
+
+- Margo PR4 form (deployment profile `key`, `placementConstraints` instead of `deviceConstraints`) for fleet-manager since its PR4 cut-over (FM-2030). The chart and the compose package are unchanged.
+- The CPU core request of the rc3 constraints is dropped: PR4 placement constraints have no counterpart for fractional cores. The architectures, memory and storage values stay.
+
 ## 1.2.0
 
 - New OpenTelemetry output (Kubernetes profile), off by default. With `otlpOutput` `true`, Telegraf sends its metrics over OTLP/gRPC to the kubernetes-agent's OpenTelemetry collector. The agent can forward them to the fleet manager as custom application metrics, labelled with this deployment.

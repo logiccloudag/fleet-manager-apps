@@ -88,6 +88,8 @@ def read_tsv(path, columns):
     return rows
 
 
+# Margo PR4 deployment profile keys (a profile has `key`, not `type`).
+PR4_KEYS = {"margo.org/deployment/helm": "helm", "margo.org/deployment/compose": "compose"}
 CHART_COLS = ("app", "chart", "version", "type", "source", "sha256")
 IMAGE_COLS = ("name", "upstream", "tag", "digest", "apps", "track")
 
@@ -292,12 +294,12 @@ def set_revision(margo_path, component, revision):
 
 
 def component_revision(doc, ptype):
-    comps = [c for p in doc["deploymentProfiles"] if p["type"] == ptype for c in p["components"]]
+    comps = [c for p in doc["deploymentProfiles"] if PR4_KEYS.get(p.get("key")) == ptype for c in p["components"]]
     return (comps[0]["name"], comps[0]["properties"]["revision"]) if comps else (None, None)
 
 
 def component_repository(doc, ptype):
-    comps = [c for p in doc["deploymentProfiles"] if p["type"] == ptype for c in p["components"]]
+    comps = [c for p in doc["deploymentProfiles"] if PR4_KEYS.get(p.get("key")) == ptype for c in p["components"]]
     return comps[0]["properties"]["repository"] if comps else None
 
 

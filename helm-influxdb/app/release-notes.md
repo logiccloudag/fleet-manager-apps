@@ -1,5 +1,10 @@
 # Release Notes
 
+## 1.5.0
+
+- Margo PR4 form (deployment profile `key`, `placementConstraints` instead of `deviceConstraints`) for fleet-manager since its PR4 cut-over (FM-2030). The chart and the compose package are unchanged.
+- The CPU core request of the rc3 constraints is dropped: PR4 placement constraints have no counterpart for fractional cores. The architectures, memory and storage values stay.
+
 ## 1.4.1
 
 - Chart: influxdb2-restricted 0.5.0 → 0.6.0, with the same content as 0.5.0 on `main`. 0.5.0 was also published by the `rc2` branch with other content, so `main` could not publish it, and devices installed `rc2`'s chart. `main` now uses its own version range (see README.md, "rc2").
