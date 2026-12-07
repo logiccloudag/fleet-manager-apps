@@ -1,5 +1,5 @@
 # Values of the wrapper chart grafana-restricted. Everything below is passed
-# to the upstream subchart grafana-community/grafana 13.7.0, which
+# to the upstream subchart grafana-community/grafana 14.7.1, which
 # patches/0001-openshift-ids.patch changes only in its pod security context.
 #
 # The upstream chart fixes the pod's runAsUser, runAsGroup and fsGroup to
@@ -29,6 +29,11 @@ grafana:
   rbac:
     create: false
     namespaced: true
+  # Dashboards and the SQLite database live on a PVC of the cluster default
+  # StorageClass. A typed value here: the upstream values schema (chart 14)
+  # rejects the string "true" that a Margo parameter would set.
+  persistence:
+    enabled: true
   # No `helm test` resources.
   testFramework:
     enabled: false

@@ -1,0 +1,19 @@
+Added by fleet-manager-apps: lets service.port be a string in the upstream
+values.schema.json (the chart ships one since 14.0.0). Margo parameters reach
+the kubernetes-agent as strings only (`helm --set-string`), so the parameter
+`servicePort` sets grafana.service.port to "80", which the upstream schema
+(type integer) rejects. The templates print the value unchanged, so a string
+renders the same port number.
+
+diff -ruN a/grafana/values.schema.json b/grafana/values.schema.json
+--- a/grafana/values.schema.json
++++ b/grafana/values.schema.json
+@@ -961,7 +961,7 @@
+                     "type": "array"
+                 },
+                 "port": {
+-                    "type": "integer"
++                    "type": ["string", "integer"]
+                 },
+                 "portName": {
+                     "type": "string"
