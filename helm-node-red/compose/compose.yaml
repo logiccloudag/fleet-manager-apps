@@ -9,7 +9,7 @@
 # interpolation.
 services:
   node-red:
-    image: ghcr.io/logiccloudag/margo-images/node-red:4.1.2
+    image: ghcr.io/logiccloudag/margo-images/node-red:4.1.12
     restart: unless-stopped
     # The image runs as its own user node-red (UID 1000), needs no
     # capability, and has a health check (node /healthcheck.js).

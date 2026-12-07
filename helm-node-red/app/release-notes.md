@@ -1,5 +1,11 @@
 # Release Notes
 
+## 1.4.1
+
+- Image: `ghcr.io/logiccloudag/margo-images/node-red:4.1.12`, a copy of `docker.io/nodered/node-red:4.1.12` (4.1.2 before).
+- Compose package 1.0.2 with the new image.
+- Automatic update by the weekly upstream check (FM-1631).
+
 ## 1.4.0
 
 - The chart is now node-red-restricted 0.2.0 (FM-2034), a thin wrapper around the upstream schwarzit node-red 0.40.2 chart (it was the upstream chart itself). On OpenShift (API group `security.openshift.io/v1`) the chart now sets no `runAsUser`, `runAsGroup` and `fsGroup`: the restricted SCC assigns them from the namespace's UID range and rejects fixed IDs (`runAsUser 1000 must be in [1000140000, 1000149999]`). On any other cluster it still uses UID and GID 1000 (fsGroup 1000). The chart value `global.openshift` (`auto`, `true`, `false`) overrides the detection. The upstream chart is patched for this (`chart/patches/0001-openshift-ids.patch`).

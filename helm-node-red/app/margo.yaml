@@ -2,7 +2,7 @@ apiVersion: v1
 id: node-red
 metadata:
   name: Node-RED
-  version: "1.4.0"
+  version: "1.4.1"
   description: >-
     Node-RED 4 low-code flow editor for wiring devices, APIs and services,
     installed from a thin logiccloud wrapper around the upstream schwarzit Helm
@@ -36,7 +36,7 @@ deploymentProfiles:
           # node-red 0.40.2 chart as a dependency, patched only in its
           # security contexts).
           repository: oci://ghcr.io/logiccloudag/margo-charts/node-red-restricted
-          revision: "0.2.0"
+          revision: "0.2.1"
           wait: true
           timeout: "10m0s"
     placementConstraints:
@@ -65,7 +65,7 @@ deploymentProfiles:
           # The compose package built from helm-node-red/compose
           # (scripts/publish-compose.sh).
           repository: oci://ghcr.io/logiccloudag/margo-compose/node-red
-          revision: "1.0.1"
+          revision: "1.0.2"
           wait: true
           timeout: "10m0s"
     placementConstraints:
@@ -116,7 +116,7 @@ parameters:
       - pointer: node-red.image.repository
         components: [node-red]
   imageTag:
-    value: "4.1.2@sha256:216e7403aab9888f7e68de9e468fed31bb9d7b2d38117c08e645095a63658a2f"
+    value: "4.1.12@sha256:c81912d66cb3639170484395ada550c94dfe0a56289cfaec3c8e6dec31f0d164"
     targets:
       - pointer: node-red.image.tag
         components: [node-red]
