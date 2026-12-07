@@ -2,7 +2,7 @@ apiVersion: v1
 id: grafana
 metadata:
   name: Grafana
-  version: "1.8.0"
+  version: "1.9.0"
   description: >-
     Grafana 13 for dashboards and visualisation of time series data, installed
     from a thin logiccloud wrapper around the upstream grafana-community Helm
@@ -35,10 +35,10 @@ deploymentProfiles:
       - name: grafana
         properties:
           # The wrapper chart in helm-grafana/chart (it vendors the
-          # grafana-community grafana 13.7.0 chart as a dependency, patched
+          # grafana-community grafana 14.7.1 chart as a dependency, patched
           # only in its security contexts).
           repository: oci://ghcr.io/logiccloudag/margo-charts/grafana-restricted
-          revision: "0.3.0"
+          revision: "0.4.0"
           wait: true
           timeout: "10m0s"
     placementConstraints:
@@ -127,13 +127,9 @@ parameters:
     targets:
       - pointer: grafana.image.sha
         components: [grafana]
-  # Fixed: store dashboards and the SQLite database on a PVC of the cluster
-  # default StorageClass. "false" would NOT disable it (non-empty string).
-  persistenceEnabled:
-    value: "true"
-    targets:
-      - pointer: grafana.persistence.enabled
-        components: [grafana]
+  # Dashboards and the SQLite database are stored on a PVC of the cluster
+  # default StorageClass. The wrapper sets persistence.enabled (a boolean:
+  # the chart's values schema rejects the string a parameter would set).
   persistenceSize:
     value: "5Gi"
     targets:

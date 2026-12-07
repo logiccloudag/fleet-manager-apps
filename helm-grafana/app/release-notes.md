@@ -1,5 +1,13 @@
 # Release Notes
 
+## 1.9.0
+
+- The chart is now grafana-restricted 0.4.0, wrapping the upstream grafana-community grafana 14.7.1 chart (13.7.0 before; FM-1730). The Grafana image stays 13.3.2-distroless (the chart's appVersion).
+- Upstream 14.0.0 added a values schema that rejects a string where a boolean or integer is expected. The wrapper now sets `persistence.enabled` as a boolean, so the fixed parameter `persistenceEnabled` is removed. A new patch (`chart/patches/0002-service-port-string.patch`) lets `service.port` be a string, because the `servicePort` setting always arrives as a string.
+- Upstream 14.6.0: the liveness probe calls `/healthz` instead of `/api/health`, so a database outage no longer restarts the pods. The readiness probe is unchanged.
+- Upstream 14.4.0: pod templates no longer carry the `helm.sh/chart` label, so an upgrade rolls the pod only when the configuration or image changes. The upgrade from 1.8.0 still restarts Grafana once.
+- The compose package is unchanged.
+
 ## 1.8.0
 
 - Image: `ghcr.io/logiccloudag/margo-images/grafana:13.3.2-distroless`, a copy of `docker.io/grafana/grafana:13.3.2-distroless` (13.2.4-distroless before).

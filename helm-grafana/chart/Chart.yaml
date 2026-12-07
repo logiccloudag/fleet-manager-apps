@@ -9,7 +9,7 @@ description: >-
   parameters reach the agent as strings only (an empty one not at all), so
   these values cannot be set through parameters.
 type: application
-version: 0.3.0
+version: 0.4.0
 appVersion: "13.3.2"
 kubeVersion: ^1.25.0-0
 home: https://github.com/logiccloudag/fleet-manager-apps
@@ -20,5 +20,5 @@ annotations:
   artifacthub.io/license: Apache-2.0
 dependencies:
   - name: grafana
-    version: 13.7.0
+    version: 14.7.1
     repository: oci://ghcr.io/grafana-community/helm-charts
