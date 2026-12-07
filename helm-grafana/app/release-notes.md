@@ -1,5 +1,11 @@
 # Release Notes
 
+## 1.8.0
+
+- Image: `ghcr.io/logiccloudag/margo-images/grafana:13.3.2-distroless`, a copy of `docker.io/grafana/grafana:13.3.2-distroless` (13.2.4-distroless before).
+- Compose package 1.4.0 with the new image.
+- Automatic update by the weekly upstream check (FM-1631).
+
 ## 1.7.0
 
 - The chart is now grafana-restricted 0.2.0 (FM-2034), a thin wrapper around the upstream grafana-community grafana 13.7.0 chart (it was the upstream chart itself). Fix 1: the `init-chown-data` init container (runs as root, violates Pod Security `restricted`) is switched off by a typed wrapper value. The parameter that was meant to do it (an empty string) never reached the chart, because the workload manager omits an empty parameter value; the same holds for the RBAC objects and the test resources, which are now off in the wrapper too.

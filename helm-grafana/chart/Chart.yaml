@@ -9,8 +9,8 @@ description: >-
   parameters reach the agent as strings only (an empty one not at all), so
   these values cannot be set through parameters.
 type: application
-version: 0.2.0
-appVersion: "13.2.4"
+version: 0.3.0
+appVersion: "13.3.2"
 kubeVersion: ^1.25.0-0
 home: https://github.com/logiccloudag/fleet-manager-apps
 sources:

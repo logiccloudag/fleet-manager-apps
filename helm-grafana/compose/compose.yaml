@@ -9,7 +9,7 @@
 # that). GRAFANA_PORT only works through interpolation.
 services:
   grafana:
-    image: ghcr.io/logiccloudag/margo-images/grafana:13.2.4-distroless
+    image: ghcr.io/logiccloudag/margo-images/grafana:13.3.2-distroless
     restart: unless-stopped
     # The image runs as its own user grafana (UID 472) and needs no
     # capability.
