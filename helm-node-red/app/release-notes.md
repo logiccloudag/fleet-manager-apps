@@ -1,5 +1,16 @@
 # Release Notes
 
+## 1.5.0
+
+- Node-RED 5 (FM-2043). Image: `ghcr.io/logiccloudag/margo-images/node-red:5.0.10`, a copy of `docker.io/nodered/node-red:5.0.10` (4.1.12 before). Chart node-red-restricted 0.3.0 and compose package 1.1.0 with the new image. The upstream schwarzit node-red chart stays at 0.40.2, its latest version. It still names 4.1.2 as its default image, and this app always overrides the image.
+- Node.js: Node-RED 5 needs Node.js 22.9 or later. The image ships Node.js 24, so function nodes and `node-red-contrib-*` palette nodes run on Node.js 24 (it was Node.js 22). Check that every extra node you installed supports it. Reinstall a node that ships a native module, because it must be rebuilt.
+- Container: no change. The user is still `node-red` (UID 1000), the data directory is still `/data`, the chart still sets no fixed IDs on OpenShift. The 32-bit Arm image is gone upstream. This app only offers amd64 and arm64, so nothing changes.
+- New credential files: Node-RED 5 stores new credential files next to the flows file. A `flows_cred.json` that already exists in the user directory is still used.
+- The admin API sets no default CORS rules any more. A browser app on another origin that calls the admin API needs `httpAdminCors` in `settings.js`.
+- OAuth logins to the editor (`adminAuth`) use a token exchange. An external client that used the old flow must be updated.
+- The editor has a new look: new sidebar and deploy menu, a dark theme and a changed node appearance. Existing flows are not changed by the update.
+- Take a backup of the `/data` volume before the update, so that you can go back to 4.x.
+
 ## 1.4.1
 
 - Image: `ghcr.io/logiccloudag/margo-images/node-red:4.1.12`, a copy of `docker.io/nodered/node-red:4.1.12` (4.1.2 before).

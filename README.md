@@ -74,7 +74,7 @@ reference it as `<name>:<tag>@<digest>`. `scripts/images.tsv` pins it.
 | `grafana` | `grafana-restricted` 0.3.0 | `grafana` 13.7.0 from `oci://ghcr.io/grafana-community/helm-charts` (a dependency, patched) | Apache-2.0 | Grafana 13.3.2, copy of `docker.io/grafana/grafana:13.3.2-distroless` (AGPL-3.0) | wrapper |
 | `influxdb` | `influxdb2-restricted` 0.7.0 | `influxdb2` 2.1.2 from `https://helm.influxdata.com` (a dependency, patched) | MIT | InfluxDB 2.10.1, copy of `docker.io/library/influxdb:2.10.1-alpine` (MIT) | wrapper |
 | `mosquitto` | `mosquitto-restricted` 0.4.0 | none: the chart is in `helm-mosquitto/chart` | this repository | Eclipse Mosquitto 2.1.4, copy of `docker.io/library/eclipse-mosquitto:2.1.4-alpine` (EPL-2.0/EDL-1.0) | local |
-| `node-red` | `node-red-restricted` 0.2.1 | `node-red` 0.40.2 from `oci://ghcr.io/schwarzit/charts` (a dependency, patched) | Apache-2.0 | Node-RED 4.1.12, copy of `docker.io/nodered/node-red:4.1.12` (Apache-2.0) | wrapper |
+| `node-red` | `node-red-restricted` 0.3.0 | `node-red` 0.40.2 from `oci://ghcr.io/schwarzit/charts` (a dependency, patched) | Apache-2.0 | Node-RED 5.0.10, copy of `docker.io/nodered/node-red:5.0.10` (Apache-2.0) | wrapper |
 | `traefik` | `traefik-restricted` 0.5.0 | none: the chart is in `helm-traefik/chart` | this repository | Traefik v3.8.0, copy of `docker.io/library/traefik:v3.8.0` (MIT) | local |
 | `telegraf` | `telegraf-restricted` 0.5.0 | none: the chart is in `helm-telegraf/chart` | this repository | Telegraf 1.40.4, copy of `docker.io/library/telegraf:1.40.4-alpine` (MIT) | local |
 

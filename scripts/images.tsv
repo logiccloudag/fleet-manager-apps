@@ -16,6 +16,6 @@
 grafana	docker.io/grafana/grafana	13.3.2-distroless	sha256:d9425e704fa9dff189966b827fbc9b63befc5b443999c7b82193f1b1a73c74f7	helm-grafana	tags
 influxdb	docker.io/library/influxdb	2.10.1-alpine	sha256:6df3d6c5b8530ed149ecdd66086d251f40295330aa0620ae0bfdbbf3ddab4fdc	helm-influxdb	tags
 eclipse-mosquitto	docker.io/library/eclipse-mosquitto	2.1.4-alpine	sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4	helm-mosquitto	tags
-node-red	docker.io/nodered/node-red	4.1.12	sha256:c81912d66cb3639170484395ada550c94dfe0a56289cfaec3c8e6dec31f0d164	helm-node-red	tags
+node-red	docker.io/nodered/node-red	5.0.10	sha256:3622786c15b6f57f61bf1d0ece59d06a18b742c5c8955f588d189b6bee8dc97d	helm-node-red	tags
 traefik	docker.io/library/traefik	v3.8.0	sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17	helm-traefik	tags
 telegraf	docker.io/library/telegraf	1.40.4-alpine	sha256:cf86d98a43dc341ef551f0ed9e7d0e77363ef8be1de2fb6de4fb4103fb415da1	helm-telegraf	tags
